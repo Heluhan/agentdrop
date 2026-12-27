@@ -4,6 +4,7 @@ export class SqlStore {
     this.exec = exec
     this.transaction = transaction
     exec('CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, created TEXT, body TEXT, mime TEXT, bytes INTEGER)')
+    exec('CREATE TABLE IF NOT EXISTS extracts (id TEXT PRIMARY KEY, status TEXT, content TEXT, updated INTEGER)')
     exec('CREATE TABLE IF NOT EXISTS parts (id TEXT, seq INTEGER, data BLOB, PRIMARY KEY(id,seq))')
   }
   save({body, mime, data}) {
@@ -17,12 +18,26 @@ export class SqlStore {
     })
     return {id, created, bytes}
   }
+  // Claim synchronously inside the single inbox. Abandoned jobs expire.
+  claim(id) {
+    const now = Date.now()
+    const [row] = this.exec('SELECT status, updated FROM extracts WHERE id=?', id)
+    if (row && (row.status === 'ready' || now-row.updated < 60000)) return false
+    this.exec("INSERT OR REPLACE INTO extracts VALUES(?, 'pending', '', ?)", id, now)
+    return true
+  }
+  finish(id, status, content) {
+    this.exec('UPDATE extracts SET status=?, content=?, updated=? WHERE id=?', status, content, Date.now(), id)
+  }
   list(query, limit, offset) {
-    return this.exec(`SELECT id, created, substr(body,1,180) AS preview, mime, bytes FROM items
-      WHERE instr(lower(body),lower(?))>0 ORDER BY rowid DESC LIMIT ? OFFSET ?`, query, limit, offset)
+    return this.exec(`SELECT i.id, created, substr(body,1,180) AS preview, mime, bytes, status,
+      substr(content,1,180) AS excerpt FROM items i LEFT JOIN extracts e ON e.id=i.id
+      WHERE instr(lower(body),lower(?))>0 OR instr(lower(content),lower(?))>0
+      ORDER BY i.rowid DESC LIMIT ? OFFSET ?`, query, query, limit, offset)
   }
   get(id) {
-    return this.exec('SELECT * FROM items WHERE id=?', id)[0] ?? null
+    return this.exec(`SELECT i.*, status, content FROM items i LEFT JOIN extracts e ON e.id=i.id
+      WHERE i.id=?`, id)[0] ?? null
   }
   part(id, seq) {
     return this.exec('SELECT data FROM parts WHERE id=? AND seq=?', id, seq)[0]?.data ?? null

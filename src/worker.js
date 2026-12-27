@@ -1,3 +1,4 @@
+import { everyInfra } from './everyinfra.js'
 import { DurableObject } from 'cloudflare:workers'
 import { SqlStore } from './store.js'
 import { createHandler } from './http.js'
@@ -9,6 +10,8 @@ export class Inbox extends DurableObject {
     this.store = new SqlStore((sql,...args) => storage.sql.exec(sql,...args).toArray(),
       fn => storage.transactionSync(fn))
   }
+  claim(id) { return this.store.claim(id) }
+  finish(...args) { return this.store.finish(...args) }
   save(item) { return this.store.save(item) }
   list(...args) { return this.store.list(...args) }
   get(id) { return this.store.get(id) }
@@ -17,6 +20,6 @@ export class Inbox extends DurableObject {
 
 export default {
   fetch(request, env) {
-    return createHandler({store: env.INBOX.getByName('personal')})(request, env)
+    return createHandler({provider:everyInfra(env.EVERYINFRA_API_KEY), store: env.INBOX.getByName('personal')})(request, env)
   }
 }

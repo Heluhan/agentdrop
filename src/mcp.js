@@ -17,13 +17,14 @@ export async function serveMcp(request,store) {
     query:z.string().max(256).default(''),limit:z.number().int().min(1).max(50).default(10),
     offset:z.number().int().nonnegative().default(0)
   }, async ({query,limit,offset})=>text(await store.list(query,limit,offset)))
-  tool('inbox_read','Read the original shared text or file metadata by ID. A shared URL stays a URL.',{
+  tool('inbox_read','Read original share and any extracted post text and media URLs. Follow next using offset.',{
     id,offset:z.number().int().nonnegative().default(0)
   },async ({id,offset})=>{
     const row=await store.get(id)
     if (!row) return missing()
-    const chars=Array.from(row.body)
-    return text({...row,body:chars.slice(offset,offset+12000).join(''),
+    const {content, ...meta}=row
+    const chars=Array.from(content ? row.body+'\n\n'+content : row.body)
+    return text({...meta,body:chars.slice(offset,offset+12000).join(''),
       next:chars.length>offset+12000?offset+12000:null})
   })
   tool('inbox_asset','Read a file. Small PNG/JPEG/WebP images display inline. Otherwise request zero-based 256 KiB base64 parts.',{

@@ -84,3 +84,21 @@ The composition point is src/worker.js. Pass implementations into createHandler 
 The handler owns authentication, routes and method restrictions. The SQLite adapter stores metadata and 256 KiB parts in one transaction. Tests use Node SQLite and demonstrate swapping the resolver and delivery independently. Change the Worker entry point to replace the cloud runtime.
 
 MIT licensed.
+
+## Optional EveryInfra adapter
+
+The default installation makes no third-party content calls. Enable per deployment with:
+
+```sh
+npx wrangler@4.177.0 secret put EVERYINFRA_API_KEY
+```
+
+With this secret, new text shares are saved first. The first recognized link is sent to [EveryInfra](https://everyinfra.com/en/twitter-api/post) for one detail lookup, which can incur charges. The response includes a resolution status. X uses a numeric post ID. YouTube, Bilibili, Douyin, Xiaohongshu, TikTok and Instagram use a post/video URL. Only supported URL shapes are matched, and Xiaohongshu links may retain xsec_token and xsec_source. Surrounding text and binary uploads stay in the inbox. Keep WRITE_KEY private since it permits billable calls.
+
+The lookup has a 15 second deadline. Search includes extracted content, and inbox_read returns the original followed by provider fields. Media URLs may expire. Detail lookup does not download media, transcribe videos, expand threads or guarantee full X Article bodies. An empty or failed result leaves the original intact. No lookup is triggered by reading. To backfill an older item or retry after 60 seconds, use its ID:
+
+```sh
+node scripts/resolve.js "$BASE" keys.secrets.json ITEM_ID
+```
+
+This issues a write-authorized POST /resolve with X-Item-Id and verifies the result over read-only MCP. Ready results are reused per item. To use a different provider, pass a provider with locator(item) and run(payload) in src/worker.js. The runtime can omit it entirely.
