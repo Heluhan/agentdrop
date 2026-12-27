@@ -46,7 +46,9 @@ test('resolver and delivery can be swapped independently',async()=>{
   assert.equal((await send('mcp',env.READ_KEY,'query'))[0].preview,'resolved')
 })
 
-import { everyInfra, locator } from '../src/everyinfra.js'
+import { locator } from '../src/locator.js'
+import { socialProvider } from '../src/social.js'
+import { everyInfra } from '../src/everyinfra.js'
 
 test('social post routes are restricted and tracking parameters are omitted',()=>{
   for (const [url,platform] of [
@@ -69,13 +71,13 @@ test('failed lookup preserves original, successful items are searchable and skip
   const provider=everyInfra('test',async(url,options)=>{
     assert.equal(url,'https://api.everyinfra.com/api/v1/social')
     assert.equal(options.headers.Authorization,'Bearer test')
-    assert.deepEqual(JSON.parse(options.body),{platform:'twitter',action:'post',params:{id:'1234567890123456789'}})
+    assert.deepEqual(JSON.parse(options.body),{platform:'douyin',action:'video',params:{url:'https://www.douyin.com/video/1234567890123456789'}})
     calls++
     if (calls===1) return new Response('private error',{status:429})
     return Response.json({results:[{text:'正文测试',media:[{url:'https://example.org/image.jpg'}]}]})
   })
   const send=fixture({provider})
-  const body='memo https://x.com/example/status/1234567890123456789?s=2'
+  const body='memo https://www.douyin.com/video/1234567890123456789?s=2'
   const {id,resolution}=await (await send('drop',env.WRITE_KEY,body)).json()
   assert.equal(resolution,'http_429')
   const call=async(name,args)=>{
@@ -101,10 +103,76 @@ test('provider never forwards credentials on redirects',async()=>{
     assert.equal(options.redirect,'manual')
     return Response.redirect('https://example.org',302)
   })
-  assert.equal((await provider.run({})).status,'http_302')
+  assert.equal((await provider.run({platform:'douyin'})).status,'http_302')
 })
 
 test('network errors are classified without exposing request details',async()=>{
   const provider=everyInfra('test',async()=>{throw Error('sensitive')})
-  assert.deepEqual(await provider.run({}),{status:'network_error'})
+  assert.deepEqual(await provider.run({platform:'douyin'}),{status:'network_error'})
+})
+
+test('only domestic posts can reach EveryInfra, even after upstream errors',async()=>{
+  const calls=[]
+  const mock=async(url,opts)=>{
+    calls.push([url,opts.headers.Authorization])
+    return new Response('quota exhausted',{status:429})
+  }
+  const router=socialProvider({EVERYINFRA_API_KEY:'cn',MONID_API_KEY:'free',FXTWITTER:'1'},mock)
+  for (const platform of ['twitter','youtube','reddit','instagram','tiktok','unknown']) {
+    const payload={platform,params:{id:'123456789',url:'https://example.org',urls:[]}}
+    assert.equal((await everyInfra('cn',mock).run(payload)).status,'skipped')
+    await router.run(payload)
+  }
+  assert.deepEqual(calls.map(c=>c[1]),[undefined,...Array(4).fill('Bearer free')])
+  assert(calls.every(([url])=>!url.includes('everyinfra')))
+  for(const platform of ['douyin','xiaohongshu','bilibili']) await router.run({platform})
+  assert.equal(calls.filter(([,key])=>key==='Bearer cn').length,3)
+})
+
+test('Monid checks the exact endpoint and price before sending the locator',async()=>{
+  for (const value of [0,0.01,undefined,'0']) {
+    let runs=0
+    const router=socialProvider({MONID_API_KEY:'free'},async(url,options)=>{
+      const data=JSON.parse(options.body)
+      if(url.endsWith('/inspect')) return Response.json({...data,tags:['free'],price:{type:'PER_CALL',amount:{value,currency:'USD'}}})
+      runs++
+      return Response.json({status:'COMPLETED',outcome:'SUCCEEDED',output:{title:'Demo'}})
+    })
+    const res=await router.run(locator({body:'https://youtu.be/abcdefghijk',mime:'text/plain'}))
+    assert.equal(runs,value===0?1:0)
+    assert.equal(res.status,value===0?'ready':'price_blocked')
+  }
+})
+
+test('X requests share only the post ID and return text without API credentials',async()=>{
+  const router=socialProvider({FXTWITTER:'1',EVERYINFRA_API_KEY:'cn'},async(url,opts)=>{
+    assert.equal(url,'https://api.fxtwitter.com/status/1234567')
+    assert.equal(opts.headers.Authorization,undefined)
+    return Response.json({tweet:{id:'1234567',text:'example post'}})
+  })
+  const res=await router.run(locator({body:'private note https://x.com/hello/status/1234567?s=1',mime:'text/plain'}))
+  assert.match(res.content,/example post/)
+})
+
+test('without a Monid key only explicitly enabled public previews can run',async()=>{
+  const router=socialProvider({PUBLIC_PREVIEWS:'1',EVERYINFRA_API_KEY:'cn'},async(url,opts)=>{
+    assert.equal(url.hostname,'www.youtube.com')
+    assert(!opts.headers)
+    return Response.json({title:'Demo'})
+  })
+  const res=await router.run(locator({body:'https://youtu.be/abcdefghijk',mime:'text/plain'}))
+  assert.match(res.content,/Demo/)
+  assert.equal((await router.run({platform:'instagram',params:{urls:[]}})).status,'disabled')
+})
+
+test('public Instagram previews use the free TinyFish results text',async()=>{
+  const router=socialProvider({MONID_API_KEY:'test'},async(url,opts)=>{
+    const data=JSON.parse(opts.body)
+    assert.equal(data.provider,'tinyfish')
+    assert.equal(data.endpoint,'/free/fetch')
+    if(url.endsWith('inspect')) return Response.json({...data,tags:['free'],price:{type:'PER_RESULT',amount:{value:0,currency:'USD'}}})
+    return Response.json({status:'COMPLETED',outcome:'SUCCEEDED',output:{results:[{text:'sample preview'}]}})
+  })
+  const result=await router.run(locator({mime:'text/plain',body:'https://www.instagram.com/p/example/'}))
+  assert.match(result.content,/sample preview/)
 })

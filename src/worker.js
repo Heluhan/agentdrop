@@ -1,4 +1,4 @@
-import { everyInfra } from './everyinfra.js'
+import { socialProvider } from './social.js'
 import { DurableObject } from 'cloudflare:workers'
 import { SqlStore } from './store.js'
 import { createHandler } from './http.js'
@@ -20,6 +20,6 @@ export class Inbox extends DurableObject {
 
 export default {
   fetch(request, env) {
-    return createHandler({provider:everyInfra(env.EVERYINFRA_API_KEY), store: env.INBOX.getByName('personal')})(request, env)
+    return createHandler({provider:socialProvider(env), store: env.INBOX.getByName('personal')})(request, env)
   }
 }

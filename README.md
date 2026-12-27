@@ -85,17 +85,30 @@ The handler owns authentication, routes and method restrictions. The SQLite adap
 
 MIT licensed.
 
-## Optional EveryInfra adapter
+## Optional social routing
 
-The default installation makes no third-party content calls. Enable per deployment with:
+No external lookups happen unless enabled. The first supported URL is resolved after storage. The original text remains in the inbox even if lookup fails. The same routing policy applies to backfills.
+
+| Platform | Enable | Route |
+| --- | --- | --- |
+| Douyin, Xiaohongshu, Bilibili | EVERYINFRA_API_KEY secret | EveryInfra details, potentially billable. Xiaohongshu may require xsec_token and xsec_source. |
+| X / Twitter | FXTWITTER=1 | FxTwitter public API, numeric post ID only |
+| YouTube, TikTok | MONID_API_KEY secret | Monid SFT video details |
+| YouTube, TikTok without Monid | PUBLIC_PREVIEWS=1 | Public oEmbed title, author and thumbnail when available |
+| Reddit | MONID_API_KEY secret | Monid SFT post, body may be truncated |
+| Instagram | MONID_API_KEY secret | Monid TinyFish public web preview, login walls may prevent extraction |
+
+Use Wrangler secrets for keys and set optional flags in your deployment configuration. For example:
 
 ```sh
 npx wrangler@4.177.0 secret put EVERYINFRA_API_KEY
+npx wrangler@4.177.0 secret put MONID_API_KEY
+npm run deploy -- --var FXTWITTER:1 --var PUBLIC_PREVIEWS:1
 ```
 
-With this secret, new text shares are saved first. The first recognized link is sent to [EveryInfra](https://everyinfra.com/en/twitter-api/post) for one detail lookup, which can incur charges. The response includes a resolution status. X uses a numeric post ID. YouTube, Bilibili, Douyin, Xiaohongshu, TikTok and Instagram use a post/video URL. Only supported URL shapes are matched, and Xiaohongshu links may retain xsec_token and xsec_source. Surrounding text and binary uploads stay in the inbox. Keep WRITE_KEY private since it permits billable calls.
+Only the three listed domestic routes can call EveryInfra. No overseas lookup retries through a paid endpoint. Monid calls use fixed /free/ paths and check the exact provider, endpoint, free tag, price type and zero USD amount via /v1/inspect before /v1/run. This is a point-in-time check, not a provider-side spending cap. Use a dedicated restricted key if available. Quotas, page availability and free service terms may change. No new keys are required for reading existing stored items.
 
-The lookup has a 15 second deadline. Search includes extracted content, and inbox_read returns the original followed by provider fields. Media URLs may expire. Detail lookup does not download media, transcribe videos, expand threads or guarantee full X Article bodies. An empty or failed result leaves the original intact. No lookup is triggered by reading. To backfill an older item or retry after 60 seconds, use its ID:
+Search includes extracted content. inbox_read returns the original followed by provider fields. Media URLs may expire. No video downloads or automatic transcription. No lookups on MCP reads. To backfill an older item or retry after 60 seconds, use its ID:
 
 ```sh
 node scripts/resolve.js "$BASE" keys.secrets.json ITEM_ID
