@@ -95,3 +95,16 @@ test('failed lookup preserves original, successful items are searchable and skip
   assert(result.body.includes('image.jpg'))
   assert.equal((await send('resolve',env.READ_KEY,'',{'x-item-id':id})).status,401)
 })
+
+test('provider never forwards credentials on redirects',async()=>{
+  const provider=everyInfra('test',async(_,options)=>{
+    assert.equal(options.redirect,'manual')
+    return Response.redirect('https://example.org',302)
+  })
+  assert.equal((await provider.run({})).status,'http_302')
+})
+
+test('network errors are classified without exposing request details',async()=>{
+  const provider=everyInfra('test',async()=>{throw Error('sensitive')})
+  assert.deepEqual(await provider.run({}),{status:'network_error'})
+})
