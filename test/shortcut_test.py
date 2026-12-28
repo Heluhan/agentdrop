@@ -8,19 +8,19 @@ import tempfile
 import unittest
 
 
-def build(mode):
+def build():
     with tempfile.TemporaryDirectory() as tmp:
         out = pathlib.Path(tmp) / 'test.shortcut'
         script = pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'shortcut.py'
-        subprocess.run([sys.executable, script, mode, out], check=True)
-        return plistlib.loads(out.read_bytes())['WFWorkflowActions']
+        subprocess.run([sys.executable, script, out], check=True)
+        return plistlib.loads(out.read_bytes())
 
 
 class Capture(unittest.TestCase):
     def test_filter(self):
-        actions = build('drop')
+        actions = build()['WFWorkflowActions']
         pattern = re.compile(next(a['WFWorkflowActionParameters']['WFMatchTextPattern']
-                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match')))
+                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'Clipboard' in str(a)))
         for url in ('http://xhslink.com/o/Ab123', 'https://x.com/test/status/1234567',
                     'https://v.douyin.com/abc-1/', 'https://youtu.be/jNQXAC9IVRw',
                     'https://www.youtube.com/watch?v=jNQXAC9IVRw','https://b23.tv/abc123',
@@ -31,35 +31,53 @@ class Capture(unittest.TestCase):
                         'https://xhslink.com.evil.example/o/abc','https://x.com/settings'):
             self.assertIsNone(pattern.search(invalid))
 
-    def test_share_and_clipboard_are_separate(self):
-        for mode in ['drop','file']:
-            actions=build(mode)
-            ids=[a['WFWorkflowActionIdentifier'].split('actions.')[1] for a in actions]
-            params=[a['WFWorkflowActionParameters'] for a in actions]
-            self.assertNotIn('showresult',ids)
-            self.assertEqual(ids[-1],'notification')
-            self.assertEqual(ids.count('downloadurl'),1)
-            request=params[ids.index('downloadurl')]
-            self.assertNotIn('WRITE_KEY', str(actions))
-            self.assertNotIn('https://example.org', str(actions))
-            self.assertEqual(params[ids.index('documentpicker.open')]['WFGetFilePath'],'AgentDrop.json')
-            self.assertFalse(params[ids.index('documentpicker.open')]['WFShowFilePicker'])
-            refs={x['WFDictionaryKey']:x['UUID'] for x in params if 'WFDictionaryKey' in x}
-            self.assertEqual(set(refs),{'writeKey','server'})
+    def test_type_detection(self):
+        actions=build()['WFWorkflowActions']
+        regex=re.compile(next(a['WFWorkflowActionParameters']['WFMatchTextPattern']
+                              for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match')))
+        for name in ('URL','Safari Web Page','Safari 网页','文本','文字','Text','Rich Text','網址'):
+            self.assertTrue(regex.fullmatch(name),name)
+        for name in ('File','Image','Video','PDF','文件','图片','影片','unknown'):
+            self.assertFalse(regex.fullmatch(name),name)
+
+    def test_routes_and_configuration(self):
+        workflow=build()
+        classes=workflow['WFWorkflowInputContentItemClasses']
+        for kind in ('URL','String','Image','AVAsset','GenericFile','PDF','SafariWebPage'):
+            self.assertIn('WF'+kind+'ContentItem',classes)
+        actions=workflow['WFWorkflowActions']
+        ids=[a['WFWorkflowActionIdentifier'].split('actions.')[1] for a in actions]
+        params=[a['WFWorkflowActionParameters'] for a in actions]
+        self.assertNotIn('WRITE_KEY',str(workflow))
+        self.assertNotIn('https://example.org',str(workflow))
+        self.assertNotIn('showresult',ids)
+        self.assertEqual(ids.count('documentpicker.open'),1)
+        file=params[ids.index('documentpicker.open')]
+        self.assertEqual(file['WFGetFilePath'],'AgentDrop.json')
+        self.assertFalse(file['WFShowFilePicker'])
+        refs={x['WFDictionaryKey']:x['UUID'] for x in params if 'WFDictionaryKey' in x}
+        self.assertEqual(set(refs),{'writeKey','server'})
+        uploads=[i for i,name in enumerate(ids) if name=='downloadurl']
+        self.assertEqual(len(uploads),2)
+        for index,mode in zip(uploads,['file','drop']):
+            request=params[index]
             self.assertIn(refs['server'],str(request['WFURL']))
             self.assertIn(refs['writeKey'],str(request['WFHTTPHeaders']))
             self.assertNotIn(refs['writeKey'],str(request['WFURL']))
             self.assertTrue(request['WFURL']['Value']['string'].endswith('/'+mode+'?receipt=short'))
-            if mode=='file':
-                self.assertNotIn('Clipboard',str(actions))
-                self.assertEqual(request['WFRequestVariable']['Value']['Type'],'ExtensionInput')
-                continue
-            self.assertEqual(params[0]['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
-            self.assertIn('Clipboard',str(params[ids.index('text.match')]))
-            self.assertEqual(params[ids.index('text.match')-1]['WFControlFlowMode'],1)
-            self.assertLess(ids.index('exit'),ids.index('downloadurl'))
-            self.assertEqual(request['WFRequestVariable']['Value']['OutputUUID'],params[ids.index('documentpicker.open')-1]['UUID'])
-            self.assertEqual(params[ids.index('documentpicker.open')-1]['GroupingIdentifier'],params[0]['GroupingIdentifier'])
+            self.assertEqual(ids[index+1],'notification')
+        binary,plain=uploads
+        self.assertEqual(params[binary]['WFRequestVariable']['Value']['Type'],'ExtensionInput')
+        self.assertEqual(ids[binary+2],'exit')
+        self.assertEqual(params[plain]['WFRequestVariable']['Value']['OutputUUID'],params[plain-1]['UUID'])
+        shared=params[ids.index('conditional')]
+        self.assertEqual(shared['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
+        clip=[i for i,p in enumerate(params) if 'Clipboard' in str(p)]
+        self.assertEqual(len(clip),1)
+        self.assertGreater(clip[0],binary+2)
+        self.assertEqual(params[clip[0]-1]['WFControlFlowMode'],1)
+        self.assertEqual(params[clip[0]-1]['GroupingIdentifier'],shared['GroupingIdentifier'])
+        self.assertEqual(params[plain-1]['GroupingIdentifier'],shared['GroupingIdentifier'])
 
 
 if __name__=='__main__':

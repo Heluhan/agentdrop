@@ -33,9 +33,9 @@ node scripts/smoke.js "$BASE" keys.secrets.json
 
 With no share input, the shortcut checks the clipboard on device. Only the first recognized social URL is sent. Extra text and query parameters other than a YouTube video ID are omitted. Some Xiaohongshu web links need a share token, so prefer the app’s short link. An unsupported clipboard produces a notification without uploading. Do not configure the system's automatic “Get Clipboard” fallback: it would make the clipboard look like an explicit share. An explicit share sends the supplied text as given.
 
-The separate file shortcut is optional and never reads the clipboard. Back Tap and AssistiveTouch can launch the same AgentDrop shortcut if you already use those controls.
+Use the same AgentDrop share action for a single image, PDF, video or other file up to 8 MiB. Explicit shares never read the clipboard. Routing uses the localized Shortcuts type name, with unknown types preserved as files. Back Tap and AssistiveTouch can launch the same AgentDrop shortcut if you already use those controls.
 
-### Build the shortcuts
+### Build the shortcut
 
 **One-time setup on Mac.** Sign in to the same Apple Account and enable both Shortcuts iCloud Sync and iCloud Drive for Shortcuts on each device. Run the following once. It creates a private plaintext file in iCloud Drive → Shortcuts → AgentDrop.json containing only `server` and `writeKey`. Anyone who reads that file can submit items. Keep it private and import only trusted shortcuts. The script refuses to overwrite a different configuration.
 
@@ -43,18 +43,16 @@ The separate file shortcut is optional and never reads the clipboard. Back Tap a
 /usr/bin/python3 scripts/configure-apple.py "$BASE" keys.secrets.json
 ```
 
-**Install or update.** Build and sign the public actions. Both read the same private configuration at runtime. No key or server address is bundled. Never share the configuration file.
+**Install or update.** Build and sign the public action. It reads the same private configuration at runtime. No key or server address is bundled. Never share the configuration file.
 
 ```sh
-/usr/bin/python3 scripts/shortcut.py drop text.unsigned.shortcut
-/usr/bin/python3 scripts/shortcut.py file file.unsigned.shortcut
-shortcuts sign -i text.unsigned.shortcut -o AgentDrop.shortcut
-shortcuts sign -i file.unsigned.shortcut -o AgentDrop-File.shortcut
+/usr/bin/python3 scripts/shortcut.py unsigned.shortcut
+shortcuts sign -i unsigned.shortcut -o AgentDrop.shortcut
 ```
 
-Open AgentDrop.shortcut in Shortcuts on the Mac. Replace the existing shortcut when updating. Import AgentDrop-File only for file uploads. iCloud distributes library changes across your own devices. It does not install GitHub releases. Allow file access, server connection and notifications on first use as requested by the OS. If configuration is missing, check iCloud Drive sync before retrying.
+Open AgentDrop.shortcut in Shortcuts on the Mac. Replace the existing shortcut when updating. If upgrading from the two-shortcut version, verify a file upload and retire AgentDrop-File. Keep the existing AgentDrop.json. iCloud distributes library changes across your own devices. It does not install GitHub releases. Allow file access, server connection and notifications on first use as requested by the OS. If configuration is missing, check iCloud Drive sync before retrying.
 
-Both actions use a short text receipt and a silent notification. A successful receipt means storage has committed. Resolution runs separately using Worker waitUntil and can still fail. If interrupted, retry with /resolve after the claim expires. Missing or oversize payloads return 400 or 413 respectively. Add ?receipt=short to opt into a plain text response. Default JSON receipts return saved, id, created, bytes and resolution (queued or skipped). Read the stored status via MCP to check completion.
+Both routes use a short text receipt and a silent notification. A successful receipt means storage has committed. Resolution runs separately using Worker waitUntil and can still fail. If interrupted, retry with /resolve after the claim expires. Missing or oversize payloads return 400 or 413 respectively. Add ?receipt=short to opt into a plain text response. Default JSON receipts return saved, id, created, bytes and resolution (queued or skipped). Read the stored status via MCP to check completion.
 
 Run the shortcut generator tests with `python3 test/shortcut_test.py`. Check the share sheet, a copied post, and an unrelated clipboard item on an Apple device after import.
 

@@ -22,9 +22,12 @@ POST = (
     r')(?![a-z0-9_-])'
 )
 
-mode, output = sys.argv[1:]
-if mode not in ('drop', 'file'):
-    sys.exit('Expected drop or file.')
+output, = sys.argv[1:]
+# Get Type returns localized names. Unknown types stay binary to avoid
+# converting a file to its name or OCR text. Only match the type, never the body.
+TEXT_TYPE = (r'(?i)^(?:text|rich text|plain text|URL|Safari.*|web page|'
+             r'文本|文字|纯文本|純文字|富文本|格式化文本|格式化文字|网页|網頁|网址|網址|連結|链接|'
+             r'texte|texto|testo|tekst|テキスト|텍스트|текст)$')
 actions = []
 
 def action(name, **kwargs):
@@ -59,22 +62,6 @@ def notify(body):
     action('notification', WFNotificationActionTitle='AgentDrop',
            WFNotificationActionBody=body, WFNotificationActionSound=False)
 
-source = dict(Type='ExtensionInput')
-if mode == 'drop':
-    shared = branch(source)
-    action('gettext', WFTextActionText=string('', source))
-    otherwise(shared)
-    matches = action('text.match', text=string('', dict(Type='Clipboard')),
-                     WFMatchTextPattern=POST, WFMatchTextCaseSensitive=False, ShowWhenRun=False)
-    found = branch(matches)
-    first = action('getitemfromlist', WFInput=token(matches), WFItemSpecifier='First Item')
-    action('gettext', WFTextActionText=string('', first))
-    otherwise(found)
-    notify('请先复制一条支持的社媒帖子链接')
-    action('exit')
-    end(found)
-    source = end(shared)
-
 folder = dict(displayName='Shortcuts', filename='Documents',
               fileLocation=dict(relativeSubpath='', WFFileLocationType='Shortcuts'))
 config_file = action('documentpicker.open', WFFile=folder, WFGetFilePath='AgentDrop.json',
@@ -87,19 +74,45 @@ def field(name):
 
 base = field('server')
 key = field('writeKey')
-endpoint = string('', base)
-endpoint['Value']['string'] += '/'+mode+'?receipt=short'
 headers = dict(WFSerializationType='WFDictionaryFieldValue', Value=dict(WFDictionaryFieldValueItems=[
     dict(WFItemType=0, WFKey=string('Authorization'), WFValue=string('Bearer ', key))
 ]))
-response = action('downloadurl', WFURL=endpoint, WFHTTPMethod='POST',
-                  WFHTTPHeaders=headers, WFHTTPBodyType='File', WFRequestVariable=token(source))
-notify(string('', response))
+def send(mode, ref):
+    endpoint = string('', base)
+    endpoint['Value']['string'] += '/'+mode+'?receipt=short'
+    response = action('downloadurl', WFURL=endpoint, WFHTTPMethod='POST',
+                      WFHTTPHeaders=headers, WFHTTPBodyType='File', WFRequestVariable=token(ref))
+    notify(string('', response))
+
+source = dict(Type='ExtensionInput')
+shared = branch(source)
+kind = action('getitemtype', WFInput=token(source))
+text_kind = action('text.match', text=string('', kind), WFMatchTextPattern=TEXT_TYPE,
+                   WFMatchTextCaseSensitive=False, ShowWhenRun=False)
+is_text = branch(text_kind)
+action('gettext', WFTextActionText=string('', source))
+otherwise(is_text)
+send('file', source)
+action('exit')
+end(is_text)
+otherwise(shared)
+matches = action('text.match', text=string('', dict(Type='Clipboard')),
+                 WFMatchTextPattern=POST, WFMatchTextCaseSensitive=False, ShowWhenRun=False)
+found = branch(matches)
+first = action('getitemfromlist', WFInput=token(matches), WFItemSpecifier='First Item')
+action('gettext', WFTextActionText=string('', first))
+otherwise(found)
+notify('请先复制一条支持的社媒帖子链接')
+action('exit')
+end(found)
+text = end(shared)
+send('drop', text)
 workflow = dict(
     WFWorkflowActions=actions, WFWorkflowTypes=['ActionExtension'],
     WFWorkflowHasShortcutInputVariables=True,
-    WFWorkflowInputContentItemClasses=(['WFURLContentItem','WFStringContentItem','WFSafariWebPageContentItem']
-                                      if mode == 'drop' else ['WFImageContentItem','WFGenericFileContentItem','WFAVAssetContentItem']),
+    WFWorkflowInputContentItemClasses=['WFURLContentItem','WFStringContentItem','WFSafariWebPageContentItem',
+                                       'WFImageContentItem','WFGenericFileContentItem','WFAVAssetContentItem',
+                                       'WFPDFContentItem'],
     WFWorkflowIcon=dict(WFWorkflowIconGlyphNumber=59511, WFWorkflowIconStartColor=431817727),
     WFWorkflowClientRelease='18.0', WFWorkflowMinimumClientVersion=900,
     WFWorkflowMinimumClientVersionString='900', WFWorkflowOutputContentItemClasses=[])
