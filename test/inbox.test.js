@@ -54,6 +54,7 @@ test('social post routes are restricted and tracking parameters are omitted',()=
   for (const [url,platform] of [
     ['https://v.douyin.com/a2_h-/','douyin'], ['https://xhslink.com/a/aa123','xiaohongshu'],
     ['https://www.instagram.com/reel/123/','instagram'],['https://vm.tiktok.com/XZ3/','tiktok'],
+    ['https://vt.tiktok.com/ZS-a_B/','tiktok'],['https://www.tiktok.com/t/ZT123/','tiktok'],
     ['https://www.bilibili.com/video/BV1111','bilibili'],['https://youtu.be/abcdefghijk','youtube'],
     ['https://x.com/example/status/123456789','twitter']
   ]) {

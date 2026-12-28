@@ -35,6 +35,8 @@ export function locator(item) {
       ['douyin.com', /^\/(video|note)\/\d+\/?$/, 'douyin','video'],
       ['v.douyin.com', /^\/[\w-]+\/?$/, 'douyin','video'],
       ['tiktok.com', /^\/@[\w.-]+\/video\/\d+\/?$/, 'tiktok','video'],
+      ['tiktok.com', /^\/t\/[\w-]+\/?$/, 'tiktok','video'],
+      ['vt.tiktok.com', /^\/[\w-]+\/?$/, 'tiktok','video'],
       ['vm.tiktok.com', /^\/[\w-]+\/?$/, 'tiktok','video'],
       ['bilibili.com', /^\/video\/(BV\w+|av\d+)\/?$/, 'bilibili','video'],
       ['b23.tv', /^\/[\w-]+\/?$/, 'bilibili','video']

@@ -25,10 +25,12 @@ class Capture(unittest.TestCase):
                     'https://v.douyin.com/abc-1/', 'https://youtu.be/jNQXAC9IVRw',
                     'https://www.youtube.com/watch?v=jNQXAC9IVRw','https://b23.tv/abc123',
                     'https://www.instagram.com/reel/abc123/', 'https://vm.tiktok.com/abc/',
+                    'https://vt.tiktok.com/ZS-a_B/', 'https://www.tiktok.com/t/ZT123/',
+                    'https://www.tiktok.com/@name.a/photo/12345', 'https://m.tiktok.com/@a/video/12345',
                     'https://www.reddit.com/r/test/comments/abc123/'):
             self.assertEqual(pattern.search('笔记标题 '+url+'?tracking=abc 复制后打开').group(),url)
         for invalid in ('', '123456', 'Bearer password', 'https://example.org/',
-                        'https://xhslink.com.evil.example/o/abc','https://x.com/settings'):
+                        'https://xhslink.com.evil.example/o/abc','https://vt.tiktok.com.evil.com/a','https://www.tiktok.com/settings','https://x.com/settings'):
             self.assertIsNone(pattern.search(invalid))
 
     def test_type_detection(self):
@@ -58,18 +60,20 @@ class Capture(unittest.TestCase):
         refs={x['WFDictionaryKey']:x['UUID'] for x in params if 'WFDictionaryKey' in x}
         self.assertEqual(set(refs),{'writeKey','server'})
         uploads=[i for i,name in enumerate(ids) if name=='downloadurl']
-        self.assertEqual(len(uploads),2)
-        for index,mode in zip(uploads,['file','drop']):
+        self.assertEqual(len(uploads),3)
+        for index,mode in zip(uploads,['drop','file','drop']):
             request=params[index]
             self.assertIn(refs['server'],str(request['WFURL']))
             self.assertIn(refs['writeKey'],str(request['WFHTTPHeaders']))
             self.assertNotIn(refs['writeKey'],str(request['WFURL']))
             self.assertTrue(request['WFURL']['Value']['string'].endswith('/'+mode+'?receipt=short'))
             self.assertEqual(ids[index+1],'notification')
-        binary,plain=uploads
+        explicit,binary,plain=uploads
+        for i in (explicit,plain):
+            self.assertEqual(ids[i-1],'gettext')
+            self.assertEqual(params[i]['WFRequestVariable']['Value']['OutputUUID'],params[i-1]['UUID'])
         self.assertEqual(params[binary]['WFRequestVariable']['Value']['Type'],'ExtensionInput')
         self.assertEqual(ids[binary+2],'exit')
-        self.assertEqual(params[plain]['WFRequestVariable']['Value']['OutputUUID'],params[plain-1]['UUID'])
         shared=params[ids.index('conditional')]
         self.assertEqual(shared['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
         clip=[i for i,p in enumerate(params) if 'Clipboard' in str(p)]
@@ -77,7 +81,9 @@ class Capture(unittest.TestCase):
         self.assertGreater(clip[0],binary+2)
         self.assertEqual(params[clip[0]-1]['WFControlFlowMode'],1)
         self.assertEqual(params[clip[0]-1]['GroupingIdentifier'],shared['GroupingIdentifier'])
-        self.assertEqual(params[plain-1]['GroupingIdentifier'],shared['GroupingIdentifier'])
+        self.assertEqual(ids[plain-2],'getitemfromlist')
+        self.assertIn(params[plain-2]['UUID'],str(params[plain-1]))
+        self.assertEqual(params[-1]['GroupingIdentifier'],shared['GroupingIdentifier'])
 
 
 if __name__=='__main__':
