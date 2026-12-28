@@ -34,6 +34,12 @@ export async function decode(request, path) {
     return {body: request.headers.get('x-filename')?.slice(0,250) || mime, mime, data}
   }
   const body = new TextDecoder().decode(data).trim()
+  if (new URL(request.url).searchParams.get('format')==='clip3') {
+    let link
+    try { link=JSON.parse(body)?.link } catch { return null }
+    if (typeof link!=='string' || !/^https?:\/\/[^\s]+$/i.test(link)) return null
+    return {body:link,mime:'text/plain'}
+  }
   return body ? {body,mime:'text/plain'} : null
 }
 
@@ -58,7 +64,11 @@ export function createHandler({store, provider, defer, input=decode, resolve=ite
       return Response.json({resolution:await enrich(store,id,saved,provider)})
     }
     const item = await input(req,path)
-    if (!item) return new Response('未保存，没有收到内容',{status:400})
+    if (!item) {
+      const reason = path==='/file' ? '没有收到文件' :
+        url.searchParams.get('format')==='clip3' ? '没有收到剪贴板链接' : '没有收到文字'
+      return new Response('未保存，'+reason,{status:400})
+    }
     if (item.tooLarge) return new Response(path==='/file'?'未保存，文件超过 8 MiB':'未保存，文字超过 128 KiB',{status:413})
     const receipt = await store.save(await resolve(item))
     // Start work only after the original is committed. Old clients still get JSON.

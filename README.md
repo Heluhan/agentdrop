@@ -31,6 +31,8 @@ node scripts/smoke.js "$BASE" keys.secrets.json
 
 **Copy a post link → open Control Center → tap AgentDrop.** Add one Shortcut control and select AgentDrop once. No need to configure other gestures. If an app offers the system Share Sheet, you can also choose AgentDrop there directly.
 
+Deploy the Worker before importing v3. Its notification title is **AgentDrop · v3**. The shortcut posts a JSON object with one `link` string to `/drop?receipt=short&format=clip3` for clipboard capture. Older shortcuts still use the raw body endpoint.
+
 With no share input, the shortcut checks the clipboard on device. Only the first recognized social URL is sent. Extra text and query parameters other than a YouTube video ID are omitted. TikTok links include vm and vt short links, /t/ shares, videos and photos. Direct photo links are saved without video enrichment. Some Xiaohongshu web links need a share token, so prefer the app’s short link. An unsupported clipboard produces a notification without uploading. Do not configure the system's automatic “Get Clipboard” fallback: it would make the clipboard look like an explicit share. An explicit share sends the supplied text as given.
 
 Use the same AgentDrop share action for a single image, PDF, video or other file up to 8 MiB. Explicit shares never read the clipboard. Routing uses the localized Shortcuts type name, with unknown types preserved as files. Back Tap and AssistiveTouch can launch the same AgentDrop shortcut if you already use those controls.

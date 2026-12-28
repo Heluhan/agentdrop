@@ -60,9 +60,14 @@ def end(group):
     return action('conditional', GroupingIdentifier=group, WFControlFlowMode=2)
 
 def notify(body):
-    action('notification', WFNotificationActionTitle='AgentDrop',
+    action('notification', WFNotificationActionTitle='AgentDrop · v3',
            WFNotificationActionBody=body, WFNotificationActionSound=False)
 
+# Count incoming items before reading configuration, including when launched directly.
+source = dict(Type='ExtensionInput')
+count = action('count', WFCountType='Items', Input=token(source))
+has_input = action('text.match', text=string('', count), WFMatchTextPattern=r'^[1-9][0-9]*$',
+                   ShowWhenRun=False)
 folder = dict(displayName='Shortcuts', filename='Documents',
               fileLocation=dict(relativeSubpath='', WFFileLocationType='Shortcuts'))
 config_file = action('documentpicker.open', WFFile=folder, WFGetFilePath='AgentDrop.json',
@@ -85,8 +90,7 @@ def send(mode, ref):
                       WFHTTPHeaders=headers, WFHTTPBodyType='File', WFRequestVariable=token(ref))
     notify(string('', response))
 
-source = dict(Type='ExtensionInput')
-shared = branch(source)
+shared = branch(has_input)
 kind = action('getitemtype', WFInput=token(source))
 text_kind = action('text.match', text=string('', kind), WFMatchTextPattern=TEXT_TYPE,
                    WFMatchTextCaseSensitive=False, ShowWhenRun=False)
@@ -98,12 +102,22 @@ send('file', source)
 action('exit')
 end(is_text)
 otherwise(shared)
-matches = action('text.match', text=string('', dict(Type='Clipboard')),
+clipboard = action('getclipboard')
+clip_text = action('gettext', WFTextActionText=string('', clipboard))
+matches = action('text.match', text=string('', clip_text),
                  WFMatchTextPattern=POST, WFMatchTextCaseSensitive=False, ShowWhenRun=False)
 found = branch(matches)
 first = action('getitemfromlist', WFInput=token(matches), WFItemSpecifier='First Item')
 link = action('gettext', WFTextActionText=string('', first))
-send('drop', link)
+# A URL is a string field. Avoid Shortcuts resolving it as a file upload.
+endpoint = string('', base)
+endpoint['Value']['string'] += '/drop?receipt=short&format=clip3'
+payload = dict(WFSerializationType='WFDictionaryFieldValue', Value=dict(WFDictionaryFieldValueItems=[
+    dict(WFItemType=0, WFKey=string('link'), WFValue=string('', link))
+]))
+response = action('downloadurl', WFURL=endpoint, WFHTTPMethod='POST',
+                  WFHTTPHeaders=headers, WFHTTPBodyType='JSON', WFJSONValues=payload)
+notify(string('', response))
 otherwise(found)
 notify('剪贴板里没找到支持的帖子链接。请重新复制，或从分享菜单发送。')
 action('exit')

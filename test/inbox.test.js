@@ -218,3 +218,17 @@ test('failed lookups preserve shares and invalid requests never say saved',async
   assert.equal(rows[0].status,'failed')
   assert.equal(await (await send('file?receipt=short',env.WRITE_KEY,'hello')).text(),'已收藏')
 })
+
+test('clipboard JSON accepts only a link and leaves ordinary text alone',async()=>{
+  const send=fixture({deliver:async(_,store)=>store.list('',10,0)})
+  const path='drop?receipt=short&format=clip3'
+  for (const body of ['', '{}', 'null', '{"link":"secret"}', '{"link":"https://x.com/ note"}']) {
+    const res=await send(path,env.WRITE_KEY,body)
+    assert.equal(res.status,400)
+    assert.match(await res.text(),/剪贴板/)
+  }
+  const link='https://vt.tiktok.com/Example/'
+  assert.equal((await send(path,env.WRITE_KEY,JSON.stringify({link}))).status,201)
+  const rows=await send('mcp',env.READ_KEY,'query')
+  assert.deepEqual(rows.map(row=>row.preview),[link])
+})

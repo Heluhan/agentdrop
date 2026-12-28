@@ -20,7 +20,7 @@ class Capture(unittest.TestCase):
     def test_filter(self):
         actions = build()['WFWorkflowActions']
         pattern = re.compile(next(a['WFWorkflowActionParameters']['WFMatchTextPattern']
-                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'Clipboard' in str(a)))
+                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'tiktok' in str(a)))
         for url in ('http://xhslink.com/o/Ab123', 'https://x.com/test/status/1234567',
                     'https://v.douyin.com/abc-1/', 'https://youtu.be/jNQXAC9IVRw',
                     'https://www.youtube.com/watch?v=jNQXAC9IVRw','https://b23.tv/abc123',
@@ -36,7 +36,7 @@ class Capture(unittest.TestCase):
     def test_type_detection(self):
         actions=build()['WFWorkflowActions']
         regex=re.compile(next(a['WFWorkflowActionParameters']['WFMatchTextPattern']
-                              for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match')))
+                              for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'Safari' in str(a)))
         for name in ('URL','Safari Web Page','Safari 网页','文本','文字','Text','Rich Text','網址'):
             self.assertTrue(regex.fullmatch(name),name)
         for name in ('File','Image','Video','PDF','文件','图片','影片','unknown'):
@@ -66,17 +66,20 @@ class Capture(unittest.TestCase):
             self.assertIn(refs['server'],str(request['WFURL']))
             self.assertIn(refs['writeKey'],str(request['WFHTTPHeaders']))
             self.assertNotIn(refs['writeKey'],str(request['WFURL']))
-            self.assertTrue(request['WFURL']['Value']['string'].endswith('/'+mode+'?receipt=short'))
+            self.assertTrue(request['WFURL']['Value']['string'].endswith('/'+mode+'?receipt=short'+('&format=clip3' if index==uploads[-1] else '')))
             self.assertEqual(ids[index+1],'notification')
         explicit,binary,plain=uploads
-        for i in (explicit,plain):
-            self.assertEqual(ids[i-1],'gettext')
-            self.assertEqual(params[i]['WFRequestVariable']['Value']['OutputUUID'],params[i-1]['UUID'])
+        self.assertEqual(params[explicit]['WFRequestVariable']['Value']['OutputUUID'],params[explicit-1]['UUID'])
+        self.assertEqual(params[plain]['WFHTTPBodyType'],'JSON')
+        self.assertIn(params[plain-1]['UUID'],str(params[plain]['WFJSONValues']))
+        self.assertEqual(params[plain+1]['WFNotificationActionTitle'],'AgentDrop · v3')
         self.assertEqual(params[binary]['WFRequestVariable']['Value']['Type'],'ExtensionInput')
         self.assertEqual(ids[binary+2],'exit')
         shared=params[ids.index('conditional')]
-        self.assertEqual(shared['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
-        clip=[i for i,p in enumerate(params) if 'Clipboard' in str(p)]
+        self.assertEqual(ids[0],'count')
+        self.assertEqual(params[0]['Input']['Value']['Type'],'ExtensionInput')
+        self.assertIn(params[1]['UUID'],str(shared))
+        clip=[i for i,name in enumerate(ids) if name=='getclipboard']
         self.assertEqual(len(clip),1)
         self.assertGreater(clip[0],binary+2)
         self.assertEqual(params[clip[0]-1]['WFControlFlowMode'],1)
