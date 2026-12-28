@@ -2,7 +2,7 @@
 import plistlib
 import sys
 import uuid
-from urllib.parse import urlparse
+
 
 # Clipboard use is explicit (launch without a share). Match only a post locator.
 # Avoid tracking parameters and text next to a copied link.
@@ -22,10 +22,9 @@ POST = (
     r')(?![a-z0-9_-])'
 )
 
-base, mode, output = sys.argv[1:]
-url = urlparse(base)
-if mode not in ('drop', 'file') or url.scheme != 'https' or not url.hostname or url.username or url.query or url.fragment:
-    sys.exit('Expected an HTTPS server base URL and drop or file.')
+mode, output = sys.argv[1:]
+if mode not in ('drop', 'file'):
+    sys.exit('Expected drop or file.')
 actions = []
 
 def action(name, **kwargs):
@@ -60,7 +59,6 @@ def notify(body):
     action('notification', WFNotificationActionTitle='AgentDrop',
            WFNotificationActionBody=body, WFNotificationActionSound=False)
 
-key = action('gettext', WFTextActionText='WRITE_KEY')
 source = dict(Type='ExtensionInput')
 if mode == 'drop':
     shared = branch(source)
@@ -77,10 +75,24 @@ if mode == 'drop':
     end(found)
     source = end(shared)
 
+folder = dict(displayName='Shortcuts', filename='Documents',
+              fileLocation=dict(relativeSubpath='', WFFileLocationType='Shortcuts'))
+config_file = action('documentpicker.open', WFFile=folder, WFGetFilePath='AgentDrop.json',
+                     WFShowFilePicker=False, WFFileStorageService='iCloud Drive',
+                     WFFileErrorIfNotFound=True, WFGetFolderContents=False)
+config = action('detect.dictionary', WFInput=token(config_file))
+def field(name):
+    return action('getvalueforkey', WFDictionaryKey=name, WFGetDictionaryValueType='Value',
+                  WFInput=token(config))
+
+base = field('server')
+key = field('writeKey')
+endpoint = string('', base)
+endpoint['Value']['string'] += '/'+mode+'?receipt=short'
 headers = dict(WFSerializationType='WFDictionaryFieldValue', Value=dict(WFDictionaryFieldValueItems=[
     dict(WFItemType=0, WFKey=string('Authorization'), WFValue=string('Bearer ', key))
 ]))
-response = action('downloadurl', WFURL=base.rstrip('/')+'/'+mode+'?receipt=short', WFHTTPMethod='POST',
+response = action('downloadurl', WFURL=endpoint, WFHTTPMethod='POST',
                   WFHTTPHeaders=headers, WFHTTPBodyType='File', WFRequestVariable=token(source))
 notify(string('', response))
 workflow = dict(
@@ -88,8 +100,6 @@ workflow = dict(
     WFWorkflowHasShortcutInputVariables=True,
     WFWorkflowInputContentItemClasses=(['WFURLContentItem','WFStringContentItem','WFSafariWebPageContentItem']
                                       if mode == 'drop' else ['WFImageContentItem','WFGenericFileContentItem','WFAVAssetContentItem']),
-    WFWorkflowImportQuestions=[dict(ActionIndex=0, Category='Parameter', ParameterKey='WFTextActionText',
-                                    Text='粘贴 AgentDrop 写入密钥，无需添加 Bearer', DefaultValue='')],
     WFWorkflowIcon=dict(WFWorkflowIconGlyphNumber=59511, WFWorkflowIconStartColor=431817727),
     WFWorkflowClientRelease='18.0', WFWorkflowMinimumClientVersion=900,
     WFWorkflowMinimumClientVersionString='900', WFWorkflowOutputContentItemClasses=[])

@@ -37,16 +37,22 @@ The separate file shortcut is optional and never reads the clipboard. Back Tap a
 
 ### Build the shortcuts
 
-On macOS with Python 3, generate and sign the share actions for your own endpoint. They contain no key until imported.
+**One-time setup on Mac.** Sign in to the same Apple Account and enable both Shortcuts iCloud Sync and iCloud Drive for Shortcuts on each device. Run the following once. It creates a private plaintext file in iCloud Drive → Shortcuts → AgentDrop.json containing only `server` and `writeKey`. Anyone who reads that file can submit items. Keep it private and import only trusted shortcuts. The script refuses to overwrite a different configuration.
 
 ```sh
-python3 scripts/shortcut.py "$BASE" drop text.unsigned.shortcut
-python3 scripts/shortcut.py "$BASE" file file.unsigned.shortcut
+/usr/bin/python3 scripts/configure-apple.py "$BASE" keys.secrets.json
+```
+
+**Install or update.** Build and sign the public actions. Both read the same private configuration at runtime. No key or server address is bundled. Never share the configuration file.
+
+```sh
+/usr/bin/python3 scripts/shortcut.py drop text.unsigned.shortcut
+/usr/bin/python3 scripts/shortcut.py file file.unsigned.shortcut
 shortcuts sign -i text.unsigned.shortcut -o AgentDrop.shortcut
 shortcuts sign -i file.unsigned.shortcut -o AgentDrop-File.shortcut
 ```
 
-Open AgentDrop.shortcut and paste just WRITE_KEY in the setup prompt. Allow the server connection and notifications on first use. If the prompt is skipped, edit the first Text action. To share a file install AgentDrop-File separately.
+Open AgentDrop.shortcut in Shortcuts on the Mac. Replace the existing shortcut when updating. Import AgentDrop-File only for file uploads. iCloud distributes library changes across your own devices. It does not install GitHub releases. Allow file access, server connection and notifications on first use as requested by the OS. If configuration is missing, check iCloud Drive sync before retrying.
 
 Both actions use a short text receipt and a silent notification. A successful receipt means storage has committed. Resolution runs separately using Worker waitUntil and can still fail. If interrupted, retry with /resolve after the claim expires. Missing or oversize payloads return 400 or 413 respectively. Add ?receipt=short to opt into a plain text response. Default JSON receipts return saved, id, created, bytes and resolution (queued or skipped). Read the stored status via MCP to check completion.
 

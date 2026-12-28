@@ -12,7 +12,7 @@ def build(mode):
     with tempfile.TemporaryDirectory() as tmp:
         out = pathlib.Path(tmp) / 'test.shortcut'
         script = pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'shortcut.py'
-        subprocess.run([sys.executable, script, 'https://example.org', mode, out], check=True)
+        subprocess.run([sys.executable, script, mode, out], check=True)
         return plistlib.loads(out.read_bytes())['WFWorkflowActions']
 
 
@@ -40,17 +40,26 @@ class Capture(unittest.TestCase):
             self.assertEqual(ids[-1],'notification')
             self.assertEqual(ids.count('downloadurl'),1)
             request=params[ids.index('downloadurl')]
-            self.assertTrue(request['WFURL'].endswith('/'+mode+'?receipt=short'))
+            self.assertNotIn('WRITE_KEY', str(actions))
+            self.assertNotIn('https://example.org', str(actions))
+            self.assertEqual(params[ids.index('documentpicker.open')]['WFGetFilePath'],'AgentDrop.json')
+            self.assertFalse(params[ids.index('documentpicker.open')]['WFShowFilePicker'])
+            refs={x['WFDictionaryKey']:x['UUID'] for x in params if 'WFDictionaryKey' in x}
+            self.assertEqual(set(refs),{'writeKey','server'})
+            self.assertIn(refs['server'],str(request['WFURL']))
+            self.assertIn(refs['writeKey'],str(request['WFHTTPHeaders']))
+            self.assertNotIn(refs['writeKey'],str(request['WFURL']))
+            self.assertTrue(request['WFURL']['Value']['string'].endswith('/'+mode+'?receipt=short'))
             if mode=='file':
                 self.assertNotIn('Clipboard',str(actions))
                 self.assertEqual(request['WFRequestVariable']['Value']['Type'],'ExtensionInput')
                 continue
-            self.assertEqual(params[1]['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
+            self.assertEqual(params[0]['WFInput']['Variable']['Value']['Type'],'ExtensionInput')
             self.assertIn('Clipboard',str(params[ids.index('text.match')]))
             self.assertEqual(params[ids.index('text.match')-1]['WFControlFlowMode'],1)
             self.assertLess(ids.index('exit'),ids.index('downloadurl'))
-            self.assertEqual(request['WFRequestVariable']['Value']['OutputUUID'],params[-3]['UUID'])
-            self.assertEqual(params[-3]['GroupingIdentifier'],params[1]['GroupingIdentifier'])
+            self.assertEqual(request['WFRequestVariable']['Value']['OutputUUID'],params[ids.index('documentpicker.open')-1]['UUID'])
+            self.assertEqual(params[ids.index('documentpicker.open')-1]['GroupingIdentifier'],params[0]['GroupingIdentifier'])
 
 
 if __name__=='__main__':

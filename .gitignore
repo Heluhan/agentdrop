@@ -6,3 +6,5 @@ node_modules/
 *.plist
 *.secret*
 .DS_Store
+
+AgentDrop.json
