@@ -20,7 +20,7 @@ class Capture(unittest.TestCase):
     def test_filter(self):
         actions = build()['WFWorkflowActions']
         pattern = re.compile(next(a['WFWorkflowActionParameters']['WFMatchTextPattern']
-                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'tiktok' in str(a)))
+                                  for a in actions if a['WFWorkflowActionIdentifier'].endswith('.text.match') and 'https?' in str(a)))
         for url in ('http://xhslink.com/o/Ab123', 'https://x.com/test/status/1234567',
                     'https://v.douyin.com/abc-1/', 'https://youtu.be/jNQXAC9IVRw',
                     'https://www.youtube.com/watch?v=jNQXAC9IVRw','https://b23.tv/abc123',
@@ -28,9 +28,16 @@ class Capture(unittest.TestCase):
                     'https://vt.tiktok.com/ZS-a_B/', 'https://www.tiktok.com/t/ZT123/',
                     'https://www.tiktok.com/@name.a/photo/12345', 'https://m.tiktok.com/@a/video/12345',
                     'https://www.reddit.com/r/test/comments/abc123/'):
-            self.assertEqual(pattern.search('笔记标题 '+url+'?tracking=abc 复制后打开').group(),url)
-        for invalid in ('', '123456', 'Bearer password', 'https://example.org/',
-                        'https://xhslink.com.evil.example/o/abc','https://vt.tiktok.com.evil.com/a','https://www.tiktok.com/settings','https://x.com/settings'):
+            self.assertEqual(pattern.search('笔记标题 '+url+'?tracking=abc 复制后打开').group(),url+'?tracking=abc')
+        for url in ('https://example.org/', 'https://x.com/settings',
+                    'https://new.example:8080/中文?q=1&lang=zh#part',
+                    'https://example.com/wiki/Title_(year)', 'HTTP://example.test/a?b=%2F',
+                    'https://example.test/share?token=A+B=='):
+            self.assertEqual(pattern.search('【'+url+'】 https://other.test').group(),url)
+        sample=r'4.30 复制打开抖音😭 https\://v.douyin.com/Example/ x@s.Rx 04/27'
+        self.assertEqual(pattern.search(sample).group(),r'https\://v.douyin.com/Example/')
+        self.assertEqual(pattern.search('链接 https://new.example/post。后面是文案').group(),'https://new.example/post')
+        for invalid in ('', '123456', 'Bearer password', 'https://', 'file:///tmp/test', 'https:///bad'):
             self.assertIsNone(pattern.search(invalid))
 
     def test_type_detection(self):
@@ -72,7 +79,7 @@ class Capture(unittest.TestCase):
         self.assertEqual(params[explicit]['WFRequestVariable']['Value']['OutputUUID'],params[explicit-1]['UUID'])
         self.assertEqual(params[plain]['WFHTTPBodyType'],'JSON')
         self.assertIn(params[plain-1]['UUID'],str(params[plain]['WFJSONValues']))
-        self.assertEqual(params[plain+1]['WFNotificationActionTitle'],'AgentDrop · v3')
+        self.assertEqual(params[plain+1]['WFNotificationActionTitle'],'AgentDrop · v4')
         self.assertEqual(params[binary]['WFRequestVariable']['Value']['Type'],'ExtensionInput')
         self.assertEqual(ids[binary+2],'exit')
         shared=params[ids.index('conditional')]

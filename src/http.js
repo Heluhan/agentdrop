@@ -37,7 +37,9 @@ export async function decode(request, path) {
   if (new URL(request.url).searchParams.get('format')==='clip3') {
     let link
     try { link=JSON.parse(body)?.link } catch { return null }
-    if (typeof link!=='string' || !/^https?:\/\/[^\s]+$/i.test(link)) return null
+    if (typeof link!=='string') return null
+    link=link.replace(/^(https?)\\:\/\//i,'$1://')
+    if (!/^https?:\/\/[^\s]+$/i.test(link)) return null
     return {body:link,mime:'text/plain'}
   }
   return body ? {body,mime:'text/plain'} : null

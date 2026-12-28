@@ -249,3 +249,16 @@ test('Douyin share text resolves one public redirect and accepts a single result
   assert.deepEqual(await provider.run(payload),{status:'ready',content:'text: demo'})
   assert.equal(payload.params.url,short)
 })
+
+test('an unknown site is saved intact without invoking an enrichment service',async()=>{
+  let calls=0
+  const send=fixture({
+    provider:{locator,run:async()=>{calls++}},
+    deliver:async(_,store)=>store.list('',1,0)
+  })
+  const link='https://new.example/article?q=one%20two&lang=zh#section'
+  const res=await send('drop?receipt=short&format=clip3',env.WRITE_KEY,JSON.stringify({link:link.replace('://','\\://')}))
+  assert.equal(await res.text(),'已收藏')
+  assert.equal((await send('mcp',env.READ_KEY,'query'))[0].preview,link)
+  assert.equal(calls,0)
+})
