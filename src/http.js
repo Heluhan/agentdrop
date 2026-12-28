@@ -23,7 +23,7 @@ export async function decode(request, path) {
     size+=value.length
     if (size>max) {
       await reader.cancel()
-      return null
+      return {tooLarge:true}
     }
     chunks.push(value)
   }
@@ -38,14 +38,16 @@ export async function decode(request, path) {
 }
 
 // Adapters are selected by the operator, never by the incoming message.
-export function createHandler({store, provider, input=decode, resolve=item=>item, deliver=serveMcp}) {
+export function createHandler({store, provider, defer, input=decode, resolve=item=>item, deliver=serveMcp}) {
   return async (req, env) => {
-    const path = new URL(req.url).pathname
+    const url = new URL(req.url)
+    const path = url.pathname
+    const brief = (path==='/drop' || path==='/file') && url.searchParams.get('receipt')==='short'
     const read = path === '/mcp'
     if (!read && !['/drop','/file','/resolve'].includes(path)) return new Response('Not found',{status:404})
     if (req.headers.has('origin')) return new Response('Forbidden',{status:403})
     if (env.READ_KEY === env.WRITE_KEY || !authorized(req,read ? env.READ_KEY : env.WRITE_KEY))
-      return new Response('Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer'}})
+      return new Response(brief ? '未保存，请检查写入密钥' : 'Unauthorized',{status:401,headers:{'WWW-Authenticate':'Bearer'}})
     if (req.method !== 'POST') return new Response(null,{status:405,headers:{Allow:'POST'}})
     if (read) return deliver(req,store)
     if (path === '/resolve') {
@@ -56,9 +58,22 @@ export function createHandler({store, provider, input=decode, resolve=item=>item
       return Response.json({resolution:await enrich(store,id,saved,provider)})
     }
     const item = await input(req,path)
-    if (!item) return new Response('Empty or too large',{status:400})
+    if (!item) return new Response('未保存，没有收到内容',{status:400})
+    if (item.tooLarge) return new Response(path==='/file'?'未保存，文件超过 8 MiB':'未保存，文字超过 128 KiB',{status:413})
     const receipt = await store.save(await resolve(item))
-    const resolution=await enrich(store,receipt.id,item,provider)
+    // Start work only after the original is committed. Old clients still get JSON.
+    let resolution = 'skipped'
+    const payload=provider?.locator(item)
+    if (payload) {
+      const job = enrich(store,receipt.id,item,provider,payload)
+      if (defer) {
+        defer(job)
+        resolution='queued'
+      } else {
+        resolution=await job
+      }
+    }
+    if (brief) return new Response('已收藏',{status:201})
     return Response.json({saved:true,...receipt,resolution},{status:201})
   }
 }

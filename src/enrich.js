@@ -1,6 +1,5 @@
-export async function enrich(store, id, item, provider) {
+export async function enrich(store, id, item, provider, payload = provider?.locator(item)) {
   if (!provider) return 'disabled'
-  const payload=provider.locator(item)
   if (!payload) return 'skipped'
   if (!await store.claim(id)) return 'cached_or_pending'
   let result

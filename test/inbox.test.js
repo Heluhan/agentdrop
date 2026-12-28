@@ -20,7 +20,7 @@ test('separate capabilities, reject browsers and oversized input',async()=>{
   assert.equal((await send('mcp',env.WRITE_KEY,'a')).status,401)
   assert.equal((await send('file','', 'x')).status,401)
   assert.equal((await send('drop',env.WRITE_KEY,'x',{Origin:'https://evil.invalid'})).status,403)
-  assert.equal((await send('drop',env.WRITE_KEY,'x'.repeat(131073))).status,400)
+  assert.equal((await send('drop',env.WRITE_KEY,'x'.repeat(131073))).status,413)
 })
 test('share, search, retrieve across stateless MCP calls',async()=>{
   const send=fixture()
@@ -175,4 +175,45 @@ test('public Instagram previews use the free TinyFish results text',async()=>{
   })
   const result=await router.run(locator({mime:'text/plain',body:'https://www.instagram.com/p/example/'}))
   assert.match(result.content,/sample preview/)
+})
+
+test('short receipt follows storage and does not wait for a slow provider',async()=>{
+  let background, proceed
+  const paused=new Promise(resolve=>{proceed=resolve})
+  const send=fixture({
+    defer:job=>{background=job},
+    provider:{locator,run:async()=>{await paused;return {status:'ready',content:'delayed content'}}},
+    deliver:async(_,store)=>store.list('',1,0)
+  })
+  const body='https://x.com/example/status/1234567'
+  const receipt=await send('drop?receipt=short',env.WRITE_KEY,body)
+  assert.equal(receipt.status,201)
+  assert.equal(await receipt.text(),'已收藏')
+  const read=async()=> (await send('mcp',env.READ_KEY,'query'))[0]
+  assert.equal((await read()).preview,body)
+  assert.equal((await read()).status,'pending')
+  proceed()
+  await background
+  assert.equal((await read()).excerpt,'delayed content')
+})
+
+test('failed lookups preserve shares and invalid requests never say saved',async()=>{
+  let background
+  const send=fixture({
+    defer:job=>{background=job},
+    provider:{locator,run:async()=>{throw Error('network')}},
+    deliver:async(_,store)=>store.list('',10,0)
+  })
+  const path='drop?receipt=short'
+  assert.match(await (await send(path,'wrong','hello')).text(),/密钥/)
+  assert.match(await (await send(path,env.WRITE_KEY,'   ')).text(),/没有收到/)
+  assert.match(await (await send(path,env.WRITE_KEY,'x'.repeat(131073))).text(),/128 KiB/)
+  assert.equal(background,undefined)
+  const res=await send('drop',env.WRITE_KEY,'https://x.com/example/status/1234567')
+  assert.equal((await res.json()).resolution,'queued')
+  await background
+  const rows=await send('mcp',env.READ_KEY,'read')
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].status,'failed')
+  assert.equal(await (await send('file?receipt=short',env.WRITE_KEY,'hello')).text(),'已收藏')
 })

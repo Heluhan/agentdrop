@@ -27,7 +27,15 @@ export BASE=https://your-worker.example.org
 node scripts/smoke.js "$BASE" keys.secrets.json
 ```
 
-## iPhone capture
+## iPhone and iPad capture
+
+**Copy a post link → open Control Center → tap AgentDrop.** Add one Shortcut control and select AgentDrop once. No need to configure other gestures. If an app offers the system Share Sheet, you can also choose AgentDrop there directly.
+
+With no share input, the shortcut checks the clipboard on device. Only the first recognized social URL is sent. Extra text and query parameters other than a YouTube video ID are omitted. Some Xiaohongshu web links need a share token, so prefer the app’s short link. An unsupported clipboard produces a notification without uploading. Do not configure the system's automatic “Get Clipboard” fallback: it would make the clipboard look like an explicit share. An explicit share sends the supplied text as given.
+
+The separate file shortcut is optional and never reads the clipboard. Back Tap and AssistiveTouch can launch the same AgentDrop shortcut if you already use those controls.
+
+### Build the shortcuts
 
 On macOS with Python 3, generate and sign the share actions for your own endpoint. They contain no key until imported.
 
@@ -38,7 +46,11 @@ shortcuts sign -i text.unsigned.shortcut -o AgentDrop.shortcut
 shortcuts sign -i file.unsigned.shortcut -o AgentDrop-File.shortcut
 ```
 
-Open each signed shortcut, enter only WRITE_KEY when prompted and enable sharing in the Share Sheet. If the import prompt is skipped, replace the first Text action with WRITE_KEY. Use AgentDrop for a URL or text and AgentDrop-File for a single small attachment. Allow access to your own host. Verify the receipt contains saved=true. Apps control what they share. If an app sends a card, copy the URL and share it as text. Test from the phone's network before relying on it.
+Open AgentDrop.shortcut and paste just WRITE_KEY in the setup prompt. Allow the server connection and notifications on first use. If the prompt is skipped, edit the first Text action. To share a file install AgentDrop-File separately.
+
+Both actions use a short text receipt and a silent notification. A successful receipt means storage has committed. Resolution runs separately using Worker waitUntil and can still fail. If interrupted, retry with /resolve after the claim expires. Missing or oversize payloads return 400 or 413 respectively. Add ?receipt=short to opt into a plain text response. Default JSON receipts return saved, id, created, bytes and resolution (queued or skipped). Read the stored status via MCP to check completion.
+
+Run the shortcut generator tests with `python3 test/shortcut_test.py`. Check the share sheet, a copied post, and an unrelated clipboard item on an Apple device after import.
 
 Alternative clients can POST raw UTF-8 text to /drop (128 KiB) or raw bytes to /file (8 MiB). Set Authorization to Bearer followed by a space and WRITE_KEY. Send the file MIME type in Content-Type and optionally an ASCII filename in X-Filename. No multipart wrapper. Each successful request creates a new ID.
 

@@ -19,7 +19,11 @@ export class Inbox extends DurableObject {
 }
 
 export default {
-  fetch(request, env) {
-    return createHandler({provider:socialProvider(env), store: env.INBOX.getByName('personal')})(request, env)
+  fetch(request, env, ctx) {
+    return createHandler({
+      provider:socialProvider(env),
+      store:env.INBOX.getByName('personal'),
+      defer: job => ctx.waitUntil(job)
+    })(request, env)
   }
 }
