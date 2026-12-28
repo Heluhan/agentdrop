@@ -232,3 +232,20 @@ test('clipboard JSON accepts only a link and leaves ordinary text alone',async()
   const rows=await send('mcp',env.READ_KEY,'query')
   assert.deepEqual(rows.map(row=>row.preview),[link])
 })
+
+test('Douyin share text resolves one public redirect and accepts a single result',async()=>{
+  const short='https://v.douyin.com/example/'
+  const payload=locator({mime:'text/plain',body:'4.30 复制打开抖音，看看【某人的作品】😭 # 日常 '+short+' x@s.Rx 04/27 :9pm JVl:/'})
+  const provider=everyInfra('test',async(url,options)=>{
+    assert.equal(options.redirect,'manual')
+    if (url===short) {
+      assert.equal(options.headers,undefined)
+      return Response.redirect('https://www.iesdouyin.com/share/video/1234567890123456789/?token=private',302)
+    }
+    assert.equal(url,'https://api.everyinfra.com/api/v1/social')
+    assert.equal(JSON.parse(options.body).params.url,'https://www.douyin.com/video/1234567890123456789')
+    return Response.json({results:{text:'demo'}})
+  })
+  assert.deepEqual(await provider.run(payload),{status:'ready',content:'text: demo'})
+  assert.equal(payload.params.url,short)
+})
