@@ -53,6 +53,24 @@ The workflow stores the key pair, deployment state and a read-only authorization
 - To disconnect the client, remove just the guided `agentdrop` registration with `codex mcp remove agentdrop` or `claude mcp remove --scope user agentdrop`. Removing a skill or disconnecting a client leaves the Worker, inbox data, keys and shortcut in place.
 - The manual deployment and rotation commands below use the manual key file and Worker name. For a guided deployment, preserve the exact generated Worker name and account. A change of keys also requires updating the private read header and Apple configuration together.
 
+## Local social tools
+
+You can use this mode with an existing inbox. It does not require a Cloudflare login, deployment, write key or changes to MCP registrations. To upgrade the original unmodified skill from `0dd04c6`, run `node scripts/install-skill.js codex --update` from the latest checkout. Replace `codex` with `claude` for Claude Code. If you customized it, review and merge the [workflow](../skills/agentdrop-setup/SKILL.md) manually.
+
+Ask the skill to find tools you already have or run the following commands. Substitute a configured server name for `my-xhs`. Preview before saving.
+
+```sh
+npm run setup -- --client codex --discover
+npm run setup -- --client codex --prefer xiaohongshu=my-xhs
+npm run setup -- --client codex --prefer xiaohongshu=my-xhs --apply
+```
+
+Discovery filters enabled entries from Codex's MCP list or Claude Code's user-level `mcpServers` by name. It skips unrelated names, disabled entries and AgentDrop itself. Candidates are hints. A custom name can still be selected explicitly. No tool is called. Check the current session for the actual read tool and login status. Project-only Claude servers will not appear here.
+
+Repeat `--prefer` for several [platforms](reference.md#optional-social-routing). With `--apply`, only the mapping of platforms to server names is written to `~/.agentdrop/social-codex.json` or `~/.agentdrop/social-claude.json`. Run discovery again to see saved preferences and unavailable mappings. Use `--prefer xiaohongshu=disabled --apply` to forget that choice. These settings never change cloud routing.
+
+Ask the skill “Read the Xiaohongshu note I just saved using my chosen tool.” It checks for stored details first. For missing details it can use the normalized locator with the selected tool if the tool accepts it. Some services require a login, a token or a different input shape. The agent should tell you if it cannot proceed. Local results are not written back to AgentDrop. Ordinary inbox reads and searches never run a lookup.
+
 ## Manual setup
 
 ### 1. Deploy your own Worker

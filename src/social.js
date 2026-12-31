@@ -1,5 +1,6 @@
 import { everyInfra, domestic } from './everyinfra.js'
-import { locator } from './locator.js'
+import { routeProviders } from './providers.js'
+import { remoteProvider } from './remote.js'
 import { render } from './render.js'
 
 function result(source, row) {
@@ -76,28 +77,37 @@ async function monid(route, key, request, signal) {
   return result('Monid',run.output)
 }
 
-export function socialProvider(env, request=fetch) {
-  const china = everyInfra(env.EVERYINFRA_API_KEY,request)
-  if (!china && !env.MONID_API_KEY && env.FXTWITTER!=='1' && env.PUBLIC_PREVIEWS!=='1') return null
-  return {
-    locator,
-    async run(payload) {
-      if (domestic.has(payload.platform)) return china ? china.run(payload) : {status:'disabled'}
-      const controller = new AbortController()
-      const timer = setTimeout(()=>controller.abort(),20000)
-      try {
-        if (payload.platform==='twitter') {
-          if (env.FXTWITTER!=='1') return {status:'disabled'}
-          return await fx(payload.params.id,request,controller.signal)
-        }
-        const route = freeRoute(payload)
-        if (!route) return {status:'skipped'}
-        if (!env.MONID_API_KEY) return env.PUBLIC_PREVIEWS==='1' ?
-          await publicPreview(payload,request,controller.signal) : {status:'disabled'}
-        return await monid(route,env.MONID_API_KEY,request,controller.signal)
-      } catch {
-        return {status:controller.signal.aborted?'timeout':'network_error'}
-      } finally { clearTimeout(timer) }
-    }
-  }
+// Preserve the pre-routing defaults only when SOCIAL_PROVIDERS is absent.
+function legacyRoutes(env) {
+  const routes = {}
+  if (env.EVERYINFRA_API_KEY) for (const platform of domestic) routes[platform] = 'everyinfra'
+  if (env.FXTWITTER === '1') routes.twitter = 'fxtwitter'
+  if (env.MONID_API_KEY) {
+    routes.youtube = routes.tiktok = routes.instagram = routes.reddit = 'monid'
+  } else if (env.PUBLIC_PREVIEWS === '1') routes.youtube = routes.tiktok = 'public-preview'
+  return Object.keys(routes).length ? routes : null
+}
+
+export function socialProvider(env, request=fetch, custom={}) {
+  const legacy = env.SOCIAL_PROVIDERS === undefined
+  const routes = legacy ? legacyRoutes(env) : env.SOCIAL_PROVIDERS
+  if (legacy && !routes) return null
+  return routeProviders(routes, {
+    ...custom,
+    everyinfra:everyInfra(env.EVERYINFRA_API_KEY, request),
+    fxtwitter:{
+      platforms:['twitter'],
+      run: (post, {signal}) => fx(post.params.id, request, signal)
+    },
+    'public-preview':{
+      platforms:['youtube','tiktok'],
+      run: (post, {signal}) => publicPreview(post, request, signal)
+    },
+    monid:env.MONID_API_KEY && {
+      platforms:['youtube','tiktok','reddit','instagram'],
+      run: (post, {signal}) => monid(freeRoute(post), env.MONID_API_KEY, request, signal)
+    },
+    http:remoteProvider('http', env, request),
+    mcp:remoteProvider('mcp', env, request)
+  })
 }

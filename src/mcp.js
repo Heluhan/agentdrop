@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
+import { locator } from './locator.js'
 
 const text = value => ({content:[{type:'text',text:JSON.stringify(value)}]})
 const missing = () => ({...text('Not found'),isError:true})
@@ -17,13 +18,16 @@ export async function serveMcp(request,store) {
     query:z.string().max(256).default(''),limit:z.number().int().min(1).max(50).default(10),
     offset:z.number().int().nonnegative().default(0)
   }, async ({query,limit,offset})=>text(await store.list(query,limit,offset)))
-  tool('inbox_read','Read original share and any extracted post text and media URLs. Follow next using offset.',{
+  tool('inbox_read','Read original share, optional normalized post locator and any extracted text or media URLs. Follow next using offset.',{
     id,offset:z.number().int().nonnegative().default(0)
   },async ({id,offset})=>{
     const row=await store.get(id)
     if (!row) return missing()
     const {content, ...meta}=row
     const chars=Array.from(content ? row.body+'\n\n'+content : row.body)
+    // Only derive a locator from the original, never from a provider's output.
+    const post = offset === 0 && locator(row)
+    if (post && JSON.stringify(post).length <= 4096) meta.post = post
     return text({...meta,body:chars.slice(offset,offset+12000).join(''),
       next:chars.length>offset+12000?offset+12000:null})
   })

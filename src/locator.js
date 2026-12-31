@@ -1,3 +1,5 @@
+export const platforms = Object.freeze(['xiaohongshu','douyin','bilibili','twitter','youtube','tiktok','reddit','instagram'])
+
 // Send one public content locator per share. Never forward the surrounding message.
 export function locator(item) {
   if (item.mime !== 'text/plain' || item.bytes || item.data) return null

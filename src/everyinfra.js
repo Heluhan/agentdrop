@@ -7,6 +7,7 @@ export function everyInfra(key, request=fetch) {
   if (!key) return null
   return {
     locator,
+    platforms:[...domestic],
     async run(payload) {
       if (!domestic.has(payload.platform)) return {status:'skipped'}
       const controller=new AbortController()

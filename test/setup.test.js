@@ -171,7 +171,7 @@ test('manual migration requires original keys and explicit HTTPS host, then pins
 test('skill installer copies only the workflow and preserves user edits', t => {
   const f = fixture(t)
   for (const client of ['codex','claude']) {
-    const install = () => execFileSync(process.execPath, ['scripts/install-skill.js', client],
+    const install = (...args) => execFileSync(process.execPath, ['scripts/install-skill.js', client, ...args],
       { env: { HOME: f.home }, stdio: 'pipe' })
     install()
     install()
@@ -179,6 +179,7 @@ test('skill installer copies only the workflow and preserves user edits', t => {
     assert.equal(readFileSync(path, 'utf8'), readFileSync('skills/agentdrop-setup/SKILL.md', 'utf8'))
     writeFileSync(path, 'local changes')
     assert.throws(install)
+    assert.throws(() => install('--update'))
     assert.equal(readFileSync(path, 'utf8'), 'local changes')
   }
   assert(!existsSync(f.dir))
@@ -217,4 +218,60 @@ test('sample lookup only searches for the exact generated link, never writes or 
   assert.equal(calls[0].arguments.query, sample)
   assert.equal(calls[2].arguments.id, receipt.id)
   assert(!f.logs.join(' ').includes('private unrelated'))
+})
+
+test('local MCP discovery prints only name hints, never secrets, and keeps client preferences separate', async t => {
+  const f = fixture(t)
+  const path = join(f.dir,'social-codex.json')
+  const servers = [
+    {name:'my-xhs', enabled:true, transport:{url:'https://private.invalid',env:{key:'secret'}}},
+    {name:'douyin-disabled',enabled:false}, {name:'agentdrop',enabled:true},
+    {name:'other',enabled:true}, {name:'xhs;echo secret',enabled:true}
+  ]
+  f.options.exec = (cmd, args) => {
+    assert(cmd.endsWith('codex'))
+    assert.deepEqual(args,['mcp','list','--json'])
+    return JSON.stringify(servers)
+  }
+  await f.run('--discover')
+  assert.deepEqual(JSON.parse(f.logs.at(-1)), {client:'codex', candidates:['my-xhs'], preferences:{}, unavailable:[], saved:false})
+  const choice = ['--prefer','xiaohongshu=my-xhs','--prefer','douyin=other']
+  await f.run(...choice)
+  assert(!existsSync(f.dir))
+  await f.run(...choice,'--apply')
+  assert.deepEqual(json(path), {xiaohongshu:'my-xhs',douyin:'other'})
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.equal(statSync(f.dir).mode & 0o777, 0o700)
+  servers[0].enabled = false
+  await f.run('--discover')
+  assert.deepEqual(JSON.parse(f.logs.at(-1)).unavailable,['xiaohongshu'])
+  await f.run('--prefer','xiaohongshu=disabled','--apply')
+  assert.deepEqual(json(path), {douyin:'other'})
+
+  const claude = {mcpServers:{'my-youtube':{headers:{Authorization:'secret'}},'social-off':{disabled:true}}}
+  put(f.claude, claude)
+  await f.run('--client','claude','--discover')
+  assert.deepEqual(JSON.parse(f.logs.at(-1)).candidates, ['my-youtube'])
+  await f.run('--client','claude','--prefer','youtube=my-youtube','--apply')
+  assert.deepEqual(json(join(f.dir,'social-claude.json')), {youtube:'my-youtube'})
+  assert.deepEqual(json(path), {douyin:'other'})
+  assert.deepEqual(json(f.claude), claude)
+  assert(!f.logs.join(' ').match(/private|secret|social-off|douyin-disabled/))
+  assert(!existsSync(f.state) && !existsSync(f.keysPath))
+})
+
+test('MCP preferences reject unknown, disabled, duplicate or unsafe routes without deploying', async t => {
+  const f = fixture(t)
+  put(f.claude,{mcpServers:{agentdrop:{},'my-xhs':{},'douyin':{enabled:false}}})
+  const prefer = (...args) => f.run('--client','claude','--apply','--prefer',...args)
+  for (const choice of ['twitter=agentdrop','xiaohongshu=unknown','douyin=douyin','__proto__=my-xhs','twitter=my-xhs=oops'])
+    await assert.rejects(prefer(choice))
+  await assert.rejects(prefer('twitter=my-xhs','--prefer','twitter=disabled'))
+  await assert.rejects(prefer('twitter=my-xhs','--apple'))
+  await assert.rejects(f.run('--discover','--apply'))
+  assert(!existsSync(f.dir))
+  mkdirSync(f.dir,{mode:0o700})
+  symlinkSync(f.claude,join(f.dir,'social-claude.json'))
+  await assert.rejects(prefer('twitter=my-xhs'), /regular file/)
+  assert.equal(f.calls.length,0)
 })

@@ -46,6 +46,13 @@ The page simulates the phone. It uses the real capture handler, SQLite store and
 
 By default a link stays a link. AgentDrop makes no model calls, fetches no pages and runs no task when you share. [Optional providers](docs/reference.md#optional-social-routing) can add metadata after saving. Your agent decides how to use what it reads.
 
+## Reading a saved social post
+
+No social MCP is required. Pick the point at which a link may leave your inbox.
+
+- **When you ask.** Tell the setup skill “Show me my existing social MCPs. Use my chosen one for Xiaohongshu only when I ask for a saved post.” [Local preferences](docs/setup.md#local-social-tools) help the agent pick a read tool. Results stay in the conversation.
+- **When you save.** To search extracted text later, [choose a Worker route per platform](docs/reference.md#optional-social-routing). Mix built-in APIs, your HTTPS service or a remote MCP tool. The original survives failed lookups. There is no automatic fallback to a different provider.
+
 ## Before you deploy
 
 - **One inbox per deployment.** Anyone with its read key can read everything. The write key can consume storage and trigger enabled lookups. Keep both private.

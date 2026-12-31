@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { check, checkSample } from './check.js'
+import { platforms } from '../src/locator.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const wrangler = ['--yes', 'wrangler@4.177.0']
@@ -67,13 +68,69 @@ function trustedOrigin(base) {
   return url.origin
 }
 
+function claudeConfig(home, env) {
+  return env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(home, '.claude.json')
+}
+
+function codexServers(exec) {
+  const codex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+  const cli = existsSync(codex) ? codex : 'codex'
+  const error = 'Cannot inspect MCP entries. Check Codex and config.toml before continuing.'
+  const list = parseOutput(exec(cli, ['mcp', 'list', '--json'], { error }), error)
+  if (!Array.isArray(list)) fail(error)
+  return list
+}
+
+// This mode is deliberately independent of deployment, inbox keys and registration.
+function socialPlan({ opts, home, env, dir, exec, log }) {
+  if (Object.keys(opts).some(key => !['client','discover','prefer','apply'].includes(key)) ||
+      (opts.apply && !opts.prefer?.length)) fail('Use --discover or --prefer separately from inbox setup.')
+  const safeName = name => typeof name === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(name) &&
+    !['agentdrop','disabled'].includes(name.toLowerCase())
+  const names = opts.client === 'codex' ?
+    codexServers(exec).filter(server => server?.enabled === true).map(server => server.name) :
+    Object.entries(json(claudeConfig(home,env))?.mcpServers ?? {})
+      .filter(([,entry]) => entry && typeof entry === 'object' && !entry.disabled && entry.enabled !== false)
+      .map(([name]) => name)
+  const available = new Set(names.filter(safeName))
+  const path = join(dir, 'social-' + opts.client + '.json')
+  const prefs = json(path) ?? {}
+  for (const [platform, name] of Object.entries(prefs)) {
+    if (!platforms.includes(platform) || !safeName(name)) fail('Invalid local social preferences. No changes made.')
+  }
+  const seen = new Set()
+  for (const pair of opts.prefer ?? []) {
+    const [platform, name, ...extra] = pair.split('=')
+    if (!platforms.includes(platform) || extra.length || seen.has(platform))
+      fail('Use --prefer platform=server once per platform. Supported platforms: ' + platforms.join(', '))
+    seen.add(platform)
+    if (name === 'disabled') delete prefs[platform]
+    else {
+      if (!available.has(name)) fail('Choose the exact name of a configured MCP server for this client.')
+      prefs[platform] = name
+    }
+  }
+  // Names are hints, never proof of a read tool or permission to call one.
+  const hint = /xiaohongshu|xhs|rednote|douyin|bilibili|twitter|youtube|tiktok|reddit|instagram|social|feedmcp/i
+  const selected = Object.values(prefs)
+  const candidates = [...available].filter(name => hint.test(name) || selected.includes(name)).sort()
+  const unavailable = Object.keys(prefs).filter(key => !available.has(prefs[key]))
+  if (opts.apply) {
+    mkdirSync(dir, { recursive:true, mode:0o700 })
+    const temp = path + '.' + randomId()
+    writeNew(temp, prefs)
+    renameSync(temp, path)
+  }
+  log(JSON.stringify({client:opts.client, candidates, preferences:prefs, unavailable, saved:!!opts.apply}))
+}
+
 function clientPlan({ client, base, home, env, exec, headerPath }) {
   if (process.platform === 'win32') fail('Use the manual MCP setup on Windows. See docs/setup.md.')
   const helper = "/bin/cat '" + headerPath.replaceAll("'", "'\\''") + "'"
   const url = base && base + '/mcp'
   const conflict = 'An agentdrop MCP entry already exists. Leave it in place and verify the existing connection.'
   if (client === 'claude') {
-    const config = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(home, '.claude.json')
+    const config = claudeConfig(home, env)
     const existing = json(config)?.mcpServers?.agentdrop
     const entry = { type: 'http', url, headersHelper: helper }
     if (existing && !(base && isDeepStrictEqual(existing, entry))) fail(conflict)
@@ -91,14 +148,7 @@ function clientPlan({ client, base, home, env, exec, headerPath }) {
 
   const config = join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')
   const original = read(config)
-  const codex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
-  const cli = existsSync(codex) ? codex : 'codex'
-  const inspect = () => {
-    const error = 'Cannot inspect MCP entries. Check Codex and config.toml before continuing.'
-    const list = parseOutput(exec(cli, ['mcp', 'list', '--json'], { error }), error)
-    if (!Array.isArray(list)) fail(error)
-    return list.find(server => server.name === 'agentdrop')
-  }
+  const inspect = () => codexServers(exec).find(server => server.name === 'agentdrop')
   const block = origin => '[mcp_servers.agentdrop]\nurl = ' + JSON.stringify(origin + '/mcp') +
     '\nhttp_headers_helper = ' + JSON.stringify(helper) + '\n'
   const existing = inspect()
@@ -164,6 +214,7 @@ export async function setup(args, {
 } = {}) {
   const { values: opts } = parseArgs({ args, options: {
     client: { type: 'string', default: 'codex' }, apple: { type: 'boolean' },
+    discover: { type: 'boolean' }, prefer: { type: 'string', multiple: true },
     account: { type: 'string' }, accounts: { type: 'boolean' },
     'verify-share': { type: 'boolean' }, apply: { type: 'boolean' }, base: { type: 'string' }, retry: { type: 'boolean' }
   } })
@@ -177,6 +228,7 @@ export async function setup(args, {
   const dir = join(home, '.agentdrop')
   const info = stat(dir)
   if (info && (!info.isDirectory() || (info.mode & 0o077))) fail('Expected a private ~/.agentdrop directory (0700).')
+  if (opts.discover || opts.prefer) return socialPlan({ opts, home, env, dir, exec, log })
   const statePath = join(dir, 'setup.json')
   const keysPath = join(dir, 'keys.secrets.json')
   const headerPath = join(dir, 'read-headers.json')

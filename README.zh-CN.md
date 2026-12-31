@@ -24,6 +24,15 @@
 
 [查看 Skill](skills/agentdrop-setup/SKILL.md) · [安装与中断恢复说明](docs/setup.md#guided-setup-with-your-agent) · [手动配置](#手动配置)
 
+## 分享社媒链接后，怎么读到正文？
+
+默认只存原文。即使没安装任何社媒 MCP，也能收藏和找回链接。
+
+- **问到时再读。** 可以告诉向导「看看我已有的 MCP，帮我选一个读小红书的。只有我问某篇笔记的内容时才用它。」向导列出候选，确认后把偏好记在当前电脑。以后请 Skill 读取指定帖子，已有正文就直接用，缺少时才让 Agent 调用选定的只读工具。结果留在对话里。[本机配置](docs/setup.md#local-social-tools)
+- **收藏时就提取。** 希望以后能搜正文，可以给自己的 Worker 按平台指定服务。比如抖音走自建 HTTP，YouTube 只取公开预览，小红书留给本机 Agent。也可以接远程 MCP。指定的服务失败后，原链接仍在，系统不会换一家重试。[支持的平台与配置示例](docs/reference.md#optional-social-routing)
+
+社媒工具可能需要登录或收费。发给服务的链接可能包含访问参数。向导只根据配置和可见工具推荐，不会为了探测能力把收藏发出去。
+
 ## 先在本机试一次
 
 准备 Node.js 24 和 npm。演示无需 Apple 设备、Cloudflare 账号、API 密钥或大模型。
