@@ -1,4 +1,4 @@
-# AgentDrop
+# <img src="demo/agentdrop.svg" alt="" width="42" height="42" align="absmiddle"> AgentDrop
 
 [English](README.md) · [接口和可选解析服务](docs/reference.md) · [参与开发](CONTRIBUTING.md)
 

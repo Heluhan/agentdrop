@@ -1,4 +1,4 @@
-# AgentDrop
+# <img src="demo/agentdrop.svg" alt="" width="42" height="42" align="absmiddle"> AgentDrop
 
 [中文](README.zh-CN.md) · [Self-host](docs/setup.md) · [API & providers](docs/reference.md) · [Contributing](CONTRIBUTING.md)
 

@@ -8,6 +8,7 @@ import { createHandler } from '../src/http.js'
 import { memoryInbox } from './memory.js'
 
 const page = readFileSync(new URL('./index.html', import.meta.url))
+const logo = readFileSync(new URL('./agentdrop.svg', import.meta.url))
 const origin = 'https://demo.invalid'
 const authorization = key => ({ Authorization: 'Bearer ' + key })
 
@@ -44,11 +45,18 @@ export async function startDemo() {
     }
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     if (req.headers.host !== host) return send(403, 'Wrong host')
-    if (req.method === 'GET' && req.url.split('?')[0] === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-      return res.end(page)
+    if (req.method === 'GET') {
+      const path = req.url.split('?')[0]
+      if (path === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        return res.end(page)
+      }
+      if (path === '/agentdrop.svg') {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+        return res.end(logo)
+      }
     }
     if (req.method !== 'POST' || !['/share', '/csv', '/latest'].includes(req.url)) {
       return send(404, 'Unknown demo route')
