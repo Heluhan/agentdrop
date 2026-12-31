@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentDrop · Local demo</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#141827;--blue:#384af6;--muted:#5b6478}
+body{margin:0;min-height:100vh;background:radial-gradient(#dfe2ed .8px,transparent 1px) center/19px 19px,#f6f7fb}
+main{max-width:1072px;margin:auto;padding:30px 36px 36px}
+header,.row,.brand,.tag,h2,button,.foot,.languages{display:flex;align-items:center}
+header,.row{justify-content:space-between}
+.brand{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:750}
+.mark{width:37px;height:37px;padding:6px;border-radius:12px;background:var(--blue);color:white}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tag,.languages,button{font-size:14px;font-weight:550}
+.tag{gap:9px;color:#444f66}
+.tag:before,.saved:before{content:'';width:8px;height:8px;border-radius:100%;background:#159e72;box-shadow:0 0 0 4px #159e7214}
+.languages{border-left:1px solid #c9ceda;padding-left:18px;margin-left:21px;gap:6px}
+button{border:0;cursor:pointer;background:transparent;justify-content:center;font-family:inherit;color:var(--muted);transition:filter .15s,background .15s}
+button:focus-visible,textarea:focus-visible{outline:3px solid #7381fb;outline-offset:2px}
+button:disabled{cursor:default}
+button:hover:not(:disabled){filter:brightness(.92)}
+.languages button{border-radius:6px;font-size:13px;padding:5px 8px}
+.languages [aria-pressed=true]{color:#20253b;background:#e3e6f1}
+h1,p{margin:0;text-align:center}
+h1{font-weight:750;letter-spacing:-.045em;font-size:clamp(35px,5.1vw,62px);line-height:1.12;margin:54px 0 14px}
+h1 span:last-child{color:var(--blue)}
+p{font-size:18px;color:var(--muted);letter-spacing:-.02em}
+.flow{display:grid;grid-template-columns:1fr 1fr;gap:38px;margin:42px 0 25px;position:relative}
+.panel{min-width:0;display:flex;flex-direction:column;border-radius:24px;padding:28px 30px;box-shadow:0 14px 34px #191e3d0c,0 2px 5px #191e3d08}
+.phone{background:white;border:1px solid #e0e3ee}
+.agent{background:#161c30;color:white;border:1px solid #202841}
+h2{margin:0;gap:10px;font-size:22px;letter-spacing:-.035em}
+h2 svg{width:25px;height:25px;color:var(--blue)}
+.agent h2 svg{color:#a7b1ff}
+.step,.trace,.status,.result,.foot{font-size:13px}
+.step,.trace,.mono,.result{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace}
+.step{font-size:12px;letter-spacing:.06em;color:#4756d0;background:#eff1ff;border-radius:7px;padding:5px 9px;font-weight:600}
+.agent .step{background:#293452;color:#c4ceff}
+.options{display:flex;background:#f0f2f8;border-radius:12px;padding:4px;margin:23px 0 13px}
+.options button{padding:9px 0;flex:1;border-radius:9px;gap:6px}
+.options svg,.foot svg,.status svg{width:16px;height:16px}
+.options [aria-pressed=true]{color:#293de7;background:white;box-shadow:0 1px 4px #1f2b5621}
+textarea{display:block;border:1px solid #d8ddeb;resize:none;border-radius:12px;color:#222947;font-family:inherit;font-size:16px;line-height:1.55;padding:16px;width:100%;min-height:121px;flex:1}
+.action{font-size:16px;color:white;background:var(--blue);border-radius:12px;padding:15px 12px;gap:9px;width:100%;font-weight:600}
+.action svg{width:19px;height:19px}
+.action:disabled{opacity:.52}
+.agent .action{background:#c9d0ff;color:#151e46}
+.status{display:flex;gap:7px;align-items:center;min-height:48px;color:var(--muted);padding:6px 2px}
+.agent .status{color:#b5bfd9}
+.status.saved{color:#147456}
+.status.saved:before{margin:0 3px;box-shadow:none}
+.agent .saved{color:#7fe5bc}
+.agent .saved:before{background:#7fe5bc}
+.trace{margin:23px 0 14px;display:grid;gap:9px}
+.trace div{display:flex;align-items:center;gap:9px;color:#dfe2f4}
+.trace span{font-size:12px;margin-left:auto;color:#a3aed0}
+.trace svg{width:17px;height:17px;color:#73e5b4}
+.trace .waiting svg{color:#818cab}
+.result{padding:16px;line-height:1.6;color:#fff;background:#222a43;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap;flex:1;min-height:100px;display:flex;align-items:safe center;max-height:210px;overflow:auto;font-size:14px}
+.result.empty{color:#b8c2e0;font-family:inherit}
+.bridge{position:absolute;width:50px;height:50px;background:white;border:1px solid #e0e3ee;color:var(--blue);border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;box-shadow:0 4px 12px #1e275815}
+.foot{justify-content:center;gap:7px;color:var(--muted)}
+:lang(zh) h1{letter-spacing:-.025em;word-spacing:-.09em}
+@media(max-width:800px){
+main{max-width:550px;padding:22px 18px 28px}
+.brand{font-size:20px;gap:7px}.mark{width:32px;height:32px}
+.tag{font-size:12px}.languages{margin-left:10px;padding-left:6px;gap:0}
+h1{margin:38px 0 13px}h1 span{display:block}p{font-size:16px}
+.flow{grid-template-columns:1fr;gap:24px;margin:28px 0 20px}
+.panel{padding:22px 20px;border-radius:20px}
+.bridge{display:none}
+.options{margin:18px 0 12px}
+textarea{min-height:108px}
+.foot{align-items:flex-start}
+}
+@media(max-width:380px){.tag{display:none}.languages{border:0}}
+</style>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+<defs>
+<symbol id="drop" viewBox="0 0 24 24"><path d="M12 2v11m-5-5 5 5 5-5M4 11l-2 5v4q0 1 1 1h18q1 0 1-1v-4l-2-5M3 16h5l1.5 2h5l1.5-2h5"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="idle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+</defs>
+</svg>
+<main>
+  <header>
+    <div class="brand"><svg class="mark"><use href="#drop"/></svg>AgentDrop</div>
+    <div class="row">
+      <div class="tag" data-i="local"></div>
+      <div class="languages"><button lang="en">EN</button><button lang="zh">中文</button></div>
+    </div>
+  </header>
+  <h1><span data-i="from"></span> <span data-i="to"></span></h1>
+  <p data-i="intro"></p>
+  <div class="flow">
+    <section class="panel phone">
+      <div class="row">
+        <h2><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></svg><span data-i="phone"></span></h2>
+        <span class="step">01 / POST</span>
+      </div>
+      <div class="options">
+        <button data-kind="link"><svg viewBox="0 0 24 24"><path d="m10 14 4-4M9 7l2-2c6-6 14 2 8 8l-2 2M15 17l-2 2c-6 6-14-2-8-8l2-2"/></svg><span data-i="link"></span></button>
+        <button data-kind="note"><svg viewBox="0 0 24 24"><path d="M4 3h16v13l-5 5H4zM14 21v-6h6M8 8h8m-8 4h5"/></svg><span data-i="note"></span></button>
+        <button data-kind="file"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h6"/></svg>CSV</button>
+      </div>
+      <textarea id="draft" maxlength="900" spellcheck="false" aria-label="Sample"></textarea>
+      <div id="receipt" class="status" role="status"></div>
+      <button id="send" class="action"><svg><use href="#drop"/></svg><span data-i="send"></span></button>
+    </section>
+    <div class="bridge"><svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></div>
+    <section class="panel agent">
+      <div class="row">
+        <h2><svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></svg><span data-i="agent"></span></h2>
+        <span class="step">02 / MCP</span>
+      </div>
+      <div class="trace"></div>
+      <div id="output" class="result empty" role="status"></div>
+      <div id="readStatus" class="status" role="status"></div>
+      <button id="read" class="action"><svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg><span data-i="read"></span></button>
+    </section>
+  </div>
+  <div class="foot"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-i="private"></span></div>
+</main>
+<script>
+const copy = {
+  en: {
+    local:'Local demo', from:'From your phone', to:'to your agent.',
+    intro:'Simulate a share, then run a real MCP client to retrieve it.',
+    phone:'Phone', agent:'Agent', link:'Link', note:'Note', send:'Share to AgentDrop', read:'Read latest share',
+    edit:'Edit the sample or send it as is.', file:'Send this text as feedback.csv.',
+    start:'Share a sample to get started.', waiting:'Your share is saved. Read it when you’re ready.',
+    idle:'Waiting for a share', ready:'Ready to read', saved:'Saved to inbox', done:'Read via MCP', fail:'Could not connect. Restart the demo.', empty:'Enter something first.',
+    private:'This demo stays on this computer. Stop the server to clear the inbox.',
+    sample:'Add a keyboard shortcut to reopen the last closed tab.'
+  },
+  zh: {
+    local:'本地演示', from:'手机随手存，', to:'Agent 按需读。',
+    intro:'先模拟一次手机分享，再用真正的 MCP 客户端取回原文。',
+    phone:'手机', agent:'Agent', link:'链接', note:'笔记', send:'分享到 AgentDrop', read:'读取最新一条',
+    edit:'可以直接发送，也可以换成自己的内容。', file:'将这段内容作为 feedback.csv 发送。',
+    start:'先在手机端分享一条内容。', waiting:'已经存好，点击下方按钮取回原文。',
+    idle:'等待分享', ready:'可以读取了', saved:'已存入收件箱', done:'已通过 MCP 读取', fail:'连接失败，请重启本地演示。', empty:'请先输入内容。',
+    private:'演示数据只留在本机内存中，停止服务后清空。',
+    sample:'增加一个键盘快捷键，重新打开刚关掉的标签页。'
+  }
+}
+const $ = selector => document.querySelector(selector)
+const draft = $('#draft')
+let lang = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en'
+let kind = 'link', receipt, item, busy = false, error = ''
+const samples = { link:'https://sqlite.org/fts5.html#prefix_queries', file:'feature,votes\nSearch,24\nDark mode,13' }
+const sample = () => samples[kind] ?? copy[lang].sample
+const drafts = {}
+function status(el, text, ok) {
+  el.textContent = text
+  el.classList.toggle('saved', Boolean(ok))
+}
+function render() {
+  const t = copy[lang]
+  document.title = 'AgentDrop · ' + t.local
+  document.documentElement.lang = lang
+  document.querySelectorAll('[data-i]').forEach(el => el.textContent = t[el.dataset.i])
+  document.querySelectorAll('button').forEach(b => b.disabled = busy)
+  document.querySelectorAll('button[lang]').forEach(b => b.setAttribute('aria-pressed', b.lang === lang))
+  document.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind))
+  draft.disabled = busy
+  draft.setAttribute('aria-label', kind === 'file' ? 'feedback.csv' : t[kind])
+  $('#read').disabled = busy || !receipt
+  const saved = !error && receipt && receipt.input === draft.value && receipt.kind === kind
+  status($('#receipt'), error === 'empty' ? t.empty : error === 'send' ? t.fail :
+    saved ? t.saved + ' · ' + receipt.id.slice(0,8) : kind === 'file' ? t.file : t.edit, saved)
+  status($('#readStatus'), error === 'read' ? t.fail : item ? t.done : receipt ? t.ready : t.idle, item && !error)
+  $('#output').textContent = item ? item.text ?? item.body : receipt ? t.waiting : t.start
+  $('#output').classList.toggle('empty', !item)
+  const calls = [['inbox_list', 'limit: 1'], ['inbox_read', item ? 'id: ' + item.id.slice(0,8) : 'id']]
+  if (item?.bytes || (!item && receipt?.bytes)) calls.push(['inbox_asset', 'part: 0'])
+  $('.trace').innerHTML = calls.map(([name,arg]) =>
+    '<div class="' + (item ? '' : 'waiting') + '"><svg><use href="#' + (item ? 'check' : 'idle') +
+    '"/></svg>' + name + '<span>' + arg + '</span></div>').join('')
+}
+async function run(reading) {
+  if (busy) return
+  error = ''
+  if (!reading && !draft.value.trim()) { error = 'empty'; return render() }
+  busy = true
+  render()
+  try {
+    const response = await fetch(reading ? '/latest' : kind === 'file' ? '/csv' : '/share', {
+      method:'POST', headers:{'X-AgentDrop-Demo':'1'}, body:reading ? null : draft.value
+    })
+    if (!response.ok) throw new Error()
+    const result = await response.json()
+    if (reading && !result) throw new Error()
+    if (reading) item = result
+    else {
+      receipt = { ...result, input:draft.value, kind }
+      item = null
+      if (matchMedia('(max-width:800px)').matches) $('.agent').scrollIntoView({block:'center'})
+    }
+  } catch { error = reading ? 'read' : 'send' }
+  finally { busy = false; render() }
+}
+document.querySelectorAll('button[lang]').forEach(b => b.onclick = () => {
+  const unchanged = draft.value === sample() && receipt?.kind !== kind
+  lang = b.lang
+  if (unchanged) draft.value = sample()
+  render()
+})
+document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
+  if (kind === b.dataset.kind) return
+  drafts[kind] = draft.value === sample() ? undefined : draft.value
+  kind = b.dataset.kind
+  draft.value = drafts[kind] ?? sample()
+  error = ''
+  render()
+})
+draft.oninput = () => { error = ''; render() }
+$('#send').onclick = () => run(false)
+$('#read').onclick = () => run(true)
+draft.value = sample()
+render()
+</script>
+</html>

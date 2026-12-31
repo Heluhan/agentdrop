@@ -1,13 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
-import { SqlStore } from '../src/store.js'
+import { memoryInbox } from '../demo/memory.js'
 import { createHandler } from '../src/http.js'
 
 const env={WRITE_KEY:crypto.randomUUID(),READ_KEY:crypto.randomUUID()}
 function fixture(options={}) {
-  const db=new DatabaseSync(':memory:')
-  const store=new SqlStore((sql,...args)=>db.prepare(sql).all(...args),fn=>fn())
+  const { store } = memoryInbox()
   const handle=createHandler({store,...options})
   return (path,key,body,headers={})=>handle(new Request('https://test.invalid/'+path,{
     method:'POST',headers:{Authorization:'Bearer '+key,...headers},body

@@ -5,10 +5,13 @@
   "scripts": {
     "test": "node --test",
     "dev": "npx wrangler@4.177.0 dev",
-    "deploy": "npx wrangler@4.177.0 deploy"
+    "deploy": "npx wrangler@4.177.0 deploy",
+    "demo": "node demo/server.js",
+    "keys": "node scripts/keys.js",
+    "check": "node scripts/check.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "license": "MIT",
   "dependencies": {
