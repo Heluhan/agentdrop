@@ -8,6 +8,16 @@
 
 ![Local demo showing a sample link saved in a phone panel and retrieved through inbox_list and inbox_read](docs/demo-en.png)
 
+## Set up with Codex or Claude Code
+
+On your Mac, paste this into your local coding agent.
+
+```text
+Install and run skills/agentdrop-setup from https://github.com/Heluhan/agentdrop for this client and my iPhone. Reuse my inbox if I have one. Show me the Cloudflare account before deploying. Keep keys out of chat. Help me verify one phone share.
+```
+
+You authorize Cloudflare, import the Apple shortcut and share a test link. The agent handles deployment, separate keys and read-only MCP configuration. [How setup works and what it changes](docs/setup.md#guided-setup-with-your-agent).
+
 ## Try it locally
 
 Use Node.js 24 and npm. No Cloudflare account, Apple device, API key or model is needed for the demo.

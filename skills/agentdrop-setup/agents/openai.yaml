@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentDrop Setup"
+  short_description: "Set up a private phone inbox and connect your agent"
+  default_prompt: "Use $agentdrop-setup to help me set up my personal AgentDrop inbox and verify my first phone share."

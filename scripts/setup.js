@@ -1,0 +1,289 @@
+// AgentDrop guided setup. Plan by default. No agent or terminal needs to see a key.
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import {
+  appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  readFileSync, renameSync, rmSync, writeFileSync
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs, isDeepStrictEqual } from 'node:util'
+import { check, checkSample } from './check.js'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const wrangler = ['--yes', 'wrangler@4.177.0']
+const randomId = () => randomBytes(8).toString('hex')
+const sampleUrl = id => 'https://example.org/agentdrop/' + id + '?test=1#hello'
+const safeFile = { flag: 'wx', mode: 0o600 }
+const fail = message => { throw new Error(message) }
+const stat = path => lstatSync(path, { throwIfNoEntry: false })
+
+function read(path) {
+  const info = stat(path)
+  if (!info) return
+  if (!info.isFile()) fail('Expected a regular file at ' + path + '. No links or directories.')
+  return readFileSync(path, 'utf8')
+}
+function json(path) {
+  const data = read(path)
+  if (data === undefined) return
+  try {
+    const obj = JSON.parse(data)
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj
+  } catch {}
+  fail('Invalid JSON object at ' + path + '. No changes made to it.')
+}
+function writeNew(path, data) {
+  writeFileSync(path, JSON.stringify(data) + '\n', safeFile)
+}
+
+function run(cmd, args, { input, env, cwd = root, error } = {}) {
+  const result = spawnSync(cmd, args, {
+    cwd, input, env: { ...process.env, ...env }, encoding: 'utf8',
+    timeout: 180000, maxBuffer: 4 * 1024 * 1024
+  })
+  // CLI diagnostics may include credentials, account details or private settings.
+  if (result.error?.code === 'ENOENT') fail('Command not found: ' + cmd)
+  if (result.status !== 0) fail(error || cmd + ' failed. Check installation and permissions.')
+  return result.stdout
+}
+function parseOutput(data, message) {
+  try { return JSON.parse(data) } catch { fail(message) }
+}
+
+function accounts(exec) {
+  const error = 'Cannot list Cloudflare accounts. Check connectivity or run npx wrangler@4.177.0 login.'
+  const output = exec('npx', [...wrangler, 'whoami', '--json'], { error })
+  const user = parseOutput(output, error)
+  if (!user.loggedIn || !Array.isArray(user.accounts) || !user.accounts.length) fail(error)
+  return user.accounts.filter(a => /^[a-f0-9]{32}$/i.test(a.id)).map(({ id, name }) => ({ id, name }))
+}
+
+function trustedOrigin(base) {
+  const url = URL.parse(base)
+  if (url?.protocol !== 'https:' || ![url.origin, url.origin + '/'].includes(base))
+    fail('Use the exact HTTPS Worker origin with no path, credentials, query or fragment.')
+  return url.origin
+}
+
+function clientPlan({ client, base, home, env, exec, headerPath }) {
+  if (process.platform === 'win32') fail('Use the manual MCP setup on Windows. See docs/setup.md.')
+  const helper = "/bin/cat '" + headerPath.replaceAll("'", "'\\''") + "'"
+  const url = base && base + '/mcp'
+  const conflict = 'An agentdrop MCP entry already exists. Leave it in place and verify the existing connection.'
+  if (client === 'claude') {
+    const config = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(home, '.claude.json')
+    const existing = json(config)?.mcpServers?.agentdrop
+    const entry = { type: 'http', url, headersHelper: helper }
+    if (existing && !(base && isDeepStrictEqual(existing, entry))) fail(conflict)
+    exec('claude', ['--version'])
+    return origin => {
+      if (existing) return
+      const data = { ...entry, url: origin + '/mcp' }
+      exec('claude', ['mcp', 'add-json', '--scope', 'user', 'agentdrop', '-'], {
+        input: JSON.stringify(data), error: 'Claude Code could not add agentdrop. Check existing entries and CLI version.'
+      })
+      if (!isDeepStrictEqual(json(config)?.mcpServers?.agentdrop, data))
+        fail('Check the Claude Code user MCP settings. Could not verify the saved connection.')
+    }
+  }
+
+  const config = join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')
+  const original = read(config)
+  const codex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+  const cli = existsSync(codex) ? codex : 'codex'
+  const inspect = () => {
+    const error = 'Cannot inspect MCP entries. Check Codex and config.toml before continuing.'
+    const list = parseOutput(exec(cli, ['mcp', 'list', '--json'], { error }), error)
+    if (!Array.isArray(list)) fail(error)
+    return list.find(server => server.name === 'agentdrop')
+  }
+  const block = origin => '[mcp_servers.agentdrop]\nurl = ' + JSON.stringify(origin + '/mcp') +
+    '\nhttp_headers_helper = ' + JSON.stringify(helper) + '\n'
+  const existing = inspect()
+  if (existing && !(url && existing.enabled && existing.transport?.url === url &&
+      existing.transport?.http_headers_helper && original?.includes(block(base)))) fail(conflict)
+  return origin => {
+    if (existing) return
+    if (original !== read(config)) fail('Codex settings changed. Run setup again.')
+    mkdirSync(dirname(config), { recursive: true, mode: 0o700 })
+    const entry = block(origin)
+    if (original === undefined) writeFileSync(config, entry, safeFile)
+    else appendFileSync(config, '\n' + entry)
+    try {
+      const server = inspect()
+      if (!server?.enabled || server.transport?.url !== origin + '/mcp' || !server.transport.http_headers_helper)
+        fail('Codex did not recognize the new entry. Check your client version and docs/setup.md.')
+    } catch (error) {
+      // Undo just our addition if nobody else edited the file during validation.
+      if (read(config) === (original === undefined ? entry : original + '\n' + entry)) {
+        if (original === undefined) rmSync(config)
+        else writeFileSync(config, original)
+      }
+      throw error
+    }
+  }
+}
+
+function applePlan({ home, base, keys, dir, exec, platform }) {
+  if (platform !== 'darwin') fail('Apple setup needs a Mac. Omit --apple for the MCP client only.')
+  const cloud = join(home, 'Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents')
+  if (!existsSync(cloud)) fail('Enable iCloud Drive for Shortcuts and open Shortcuts on this Mac first.')
+  const existing = json(join(cloud, 'AgentDrop.json'))
+  if (existing && (!base || !keys || !isDeepStrictEqual(existing, { server: base, writeKey: keys.WRITE_KEY })))
+    fail('A different iCloud Shortcuts/AgentDrop.json already exists. It was left untouched.')
+  const python = '/usr/bin/python3'
+  exec(python, ['-c', 'import plistlib'], { error: 'Install the Apple command line tools for Python 3.' })
+  exec('/usr/bin/shortcuts', ['sign', '--help'])
+  return (origin, keysPath) => {
+    const output = join(dir, 'AgentDrop.shortcut')
+    if (!stat(output)) {
+      const scratch = mkdtempSync(join(dir, 'sign-'))
+      try {
+        const unsigned = join(scratch, 'unsigned.shortcut')
+        const signed = join(scratch, 'AgentDrop.shortcut')
+        exec(python, ['scripts/shortcut.py', unsigned])
+        exec('/usr/bin/shortcuts', ['sign', '-i', unsigned, '-o', signed], {
+          error: 'Signing failed. Check Apple sign-in and connectivity, then resume setup.'
+        })
+        renameSync(signed, output)
+      } finally { rmSync(scratch, { recursive: true, force: true }) }
+    }
+    if (!stat(output)?.isFile() || !stat(output).size) fail('Check the signed shortcut in ~/.agentdrop.')
+    exec(python, ['scripts/configure-apple.py', origin, keysPath], {
+      error: 'Cannot verify Shortcuts/AgentDrop.json. Check iCloud sync and existing settings.'
+    })
+    return output
+  }
+}
+
+export async function setup(args, {
+  home = homedir(), env = process.env, platform = process.platform, exec = run,
+  verify = check, verifyShare = checkSample, log = console.log, project = root
+} = {}) {
+  const { values: opts } = parseArgs({ args, options: {
+    client: { type: 'string', default: 'codex' }, apple: { type: 'boolean' },
+    account: { type: 'string' }, accounts: { type: 'boolean' },
+    'verify-share': { type: 'boolean' }, apply: { type: 'boolean' }, base: { type: 'string' }, retry: { type: 'boolean' }
+  } })
+  if (opts['verify-share'] && args.length !== 1) fail('Use --verify-share on its own.')
+  if (opts.accounts) {
+    if (args.length !== 1) fail('Use --accounts on its own.')
+    for (const item of accounts(exec)) log(JSON.stringify(item))
+    return
+  }
+  if (!['codex', 'claude'].includes(opts.client)) fail('Use --client codex or --client claude.')
+  const dir = join(home, '.agentdrop')
+  const info = stat(dir)
+  if (info && (!info.isDirectory() || (info.mode & 0o077))) fail('Expected a private ~/.agentdrop directory (0700).')
+  const statePath = join(dir, 'setup.json')
+  const keysPath = join(dir, 'keys.secrets.json')
+  const headerPath = join(dir, 'read-headers.json')
+  const manual = join(project, 'keys.secrets.json')
+  const state = json(statePath)
+  let keys = json(keysPath)
+  let base = opts.base !== undefined ? trustedOrigin(opts.base) : state?.base
+  if (state && !state.base && !state.worker) fail('Incomplete setup.json. Restore a valid setup before continuing.')
+  if (state?.base && trustedOrigin(state.base) !== base) fail('This computer is bound to a different inbox.')
+  if (state && !keys) fail('Restore the original ~/.agentdrop/keys.secrets.json before resuming.')
+  if (!state && keys) fail('Unpaired setup keys exist. Restore the matching setup.json before continuing.')
+  if (!state && !base && stat(manual)) fail('Existing manual keys found. Use --base with their trusted Worker origin.')
+  if (!state && base) {
+    keys = json(manual)
+    if (!keys) fail('An existing inbox needs its original keys.secrets.json at the repo root.')
+  }
+  if (keys && (keys.READ_KEY === keys.WRITE_KEY || ![keys.READ_KEY, keys.WRITE_KEY].every(
+    key => typeof key === 'string' && /^[!-~]{32,}$/.test(key)))) fail('Invalid key pair. Restore the original keys.')
+  if (state?.worker) {
+    if (!/^agentdrop-[a-f0-9]{16}$/.test(state.worker) ||
+        (base && !matchesWorker(base, state.worker))) fail('Worker origin does not match saved deployment.')
+    if (!base && opts.apply && !opts.retry)
+      fail('Deployment pending for ' + state.worker + '. Confirm the Worker URL with --base or explicitly --retry the same deployment.')
+  }
+  if (opts.retry && (!state?.worker || base)) fail('--retry is only for an unfinished deployment.')
+  if (opts.account && (base || state) && opts.account !== state?.account)
+    fail('Do not change Cloudflare accounts for a configured inbox.')
+  if (opts['verify-share']) {
+    if (!base || !state || !/^[a-f0-9]{16}$/.test(state.sample)) fail('Finish setup before checking a share.')
+    const sample = sampleUrl(state.sample)
+    if (!await verifyShare(base, keys.READ_KEY, sample))
+      fail('Sample not found. Share this exact URL from the phone and retry: ' + sample)
+    log('Sample URL including query and fragment retrieved via MCP. Open a fresh client session to use the inbox.')
+    return
+  }
+  const previousHeaders = json(headerPath)
+  const headers = () => ({ Authorization: 'Bearer ' + keys.READ_KEY })
+  if (previousHeaders && (!keys || !isDeepStrictEqual(previousHeaders, headers())))
+    fail('A different read header already exists. Restore the matching private setup files.')
+  if (!opts.apply) {
+    log(base ? 'Plan: verify ' + base + ' using the original key pair. No deployment.' :
+      state ? 'Plan: unfinished deployment ' + state.worker :
+        'Plan: create one private inbox on a new Cloudflare Worker. Cloudflare usage may incur charges.')
+    log('Client: ' + opts.client + ' (user scope). Save private files under ~/.agentdrop.' +
+      (opts.apple ? ' Prepare iCloud write configuration and signed shortcut.' : ''))
+  }
+  const client = clientPlan({ client: opts.client, home, env, base, exec, headerPath })
+  const apple = opts.apple && applePlan({ home, base, keys, dir, exec, platform })
+  if (!opts.apply) {
+    log(base ? 'Ready to connect. Add --apply to proceed.' :
+      state ? 'Resume with --apply --base HTTPS_ORIGIN or explicitly retry with --apply --retry.' :
+        'Choose the target with --accounts, then add --apply --account ACCOUNT_ID.')
+    return
+  }
+
+  const saveState = data => {
+    const temp = statePath + '.' + randomId()
+    writeNew(temp, data)
+    renameSync(temp, statePath)
+  }
+  if (!base) {
+    const account = state?.account || opts.account
+    if (!account || !accounts(exec).some(a => a.id === account))
+      fail('Choose the target account with --accounts, then specify --account ID.')
+    const worker = state?.worker || 'agentdrop-' + randomId()
+    if (!state) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      exec(process.execPath, [join(root, 'scripts/keys.js')], { cwd: dir })
+      keys = json(keysPath)
+      writeNew(statePath, { worker, account })
+    }
+    log('Deploying ' + worker + ' to the selected Cloudflare account.')
+    const output = exec('npx', [...wrangler, 'deploy', '--name', worker, '--strict', '--secrets-file', keysPath], {
+      env: { CLOUDFLARE_ACCOUNT_ID: account, NO_COLOR: '1' },
+      error: 'Deployment was not confirmed. Check Wrangler login, permissions and workers.dev. Keys were retained.'
+    })
+    const candidates = output.match(/https:\/\/[a-z0-9.-]+\.workers\.dev\b/g) || []
+    base = candidates.find(url => matchesWorker(url, worker))
+    if (!base) fail('Worker URL not found. Confirm its workers.dev address and resume with --base.')
+    // DNS can take time. Remember the exact deployment so retries only check it.
+    saveState({ worker, account, base, sample: randomId() })
+    log('Worker address saved. If verification fails, resume with --apply without redeploying.')
+  }
+
+  await verify(base, keys)
+  log('Verified separate keys and three read-only MCP tools. No inbox items were accessed.')
+  if (opts.base && !state?.base) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    if (!state) writeNew(keysPath, { READ_KEY: keys.READ_KEY, WRITE_KEY: keys.WRITE_KEY })
+    saveState({ ...state, base, sample: randomId() })
+  }
+  if (!previousHeaders) writeNew(headerPath, headers())
+  client(base)
+  log('Configured ' + opts.client + ' for ' + base + '/mcp. Start a new client session.')
+  if (apple) log('Import on this Mac if not already installed: ' + apple(base, keysPath))
+  log('Share this URL from your phone: ' + sampleUrl(json(statePath).sample))
+  log('When shared, run npm run setup -- --verify-share to check that URL over MCP.')
+}
+
+function matchesWorker(base, name) {
+  return new RegExp('^https://' + name + '\\.[a-z0-9-]+\\.workers\\.dev$').test(base)
+}
+
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  try { await setup(process.argv.slice(2)) }
+  catch (error) {
+    console.error(error.code?.startsWith('ERR_PARSE_ARGS') ? 'Check the setup arguments in docs/setup.md.' : error.message)
+    process.exitCode = 1
+  }
+}

@@ -8,6 +8,22 @@
 
 ![本地演示中，模拟手机分享的链接通过 MCP 原样读回](docs/demo-zh.png)
 
+## 让 Agent 帮你装
+
+在 Mac 上把下面这句话发给本机的 Codex 或 Claude Code。
+
+```text
+从 https://github.com/Heluhan/agentdrop 安装并运行 skills/agentdrop-setup，帮我把这台电脑上的 Agent 和 iPhone 接起来。有收件箱就沿用，新建前先让我确认 Cloudflare 账号。密钥不要发到聊天里。最后带我从手机分享一条链接，确认能读回来。
+```
+
+1. **登录并确认账号。** 新装需要自己的 Cloudflare 账号，可能产生用量费用。向导检查环境、生成读写密钥、部署收件箱并配置当前客户端。
+2. **导入快捷指令。** 在 Mac 上打开向导准备好的文件，点“添加快捷指令”，等它通过 iCloud 同步到 iPhone。
+3. **从手机试发一条。** 把向导给的链接分享到 AgentDrop，告诉 Agent “已分享”，它会核对原链接和结尾的 `?test=1#hello`。新开一次会话即可使用配置好的工具。
+
+第一次登录 Cloudflare 及 Apple 授权需要你自己完成。安装 Skill 本身不会创建云资源。向导把密钥保存在本机 `~/.agentdrop/`，通过 iCloud 同步给快捷指令的配置只含服务器和写入密钥。换电脑请保留私密备份。已有配置冲突时，向导会停下来。
+
+[查看 Skill](skills/agentdrop-setup/SKILL.md) · [安装与中断恢复说明](docs/setup.md#guided-setup-with-your-agent) · [手动配置](#手动配置)
+
 ## 先在本机试一次
 
 准备 Node.js 24 和 npm。演示无需 Apple 设备、Cloudflare 账号、API 密钥或大模型。
@@ -23,7 +39,7 @@ npm run demo
 
 页面模拟手机操作，写入、SQLite 存储和 MCP 客户端读取都运行真实代码。演示进程只在本机内存保留最近 20 条，所有演示标签页共用。按 Ctrl+C 退出即清空。请用示例数据，演示不会连接线上收件箱。
 
-## 接入自己的手机和 Agent
+## 手动配置
 
 需要支持 Workers 和 Durable Objects 的 Cloudflare 账号。安装 Apple 快捷指令还需要一台 Mac。其他客户端可以直接调用 [HTTP 接口](docs/reference.md#capture-api)。手机分享时，电脑可以关机。
 

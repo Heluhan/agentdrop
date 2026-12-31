@@ -4,7 +4,58 @@
 
 You need Node.js 24, npm and a Cloudflare account with Workers and Durable Objects enabled. The Apple shortcut also requires a Mac, Shortcuts and iCloud Drive. Other capture clients can use the [HTTP API](reference.md#capture-api).
 
-## 1. Deploy your own Worker
+## Guided setup with your agent
+
+For a local Mac with iCloud Drive, Shortcuts and a current Codex or Claude Code client, paste the following into the agent. Use a trusted checkout. The agent can run the workflow in the current session even if a newly installed skill is not visible yet.
+
+```text
+Install and run skills/agentdrop-setup from https://github.com/Heluhan/agentdrop for this client and my iPhone. Reuse my inbox if I have one. Show me the Cloudflare account before deploying. Keep keys out of chat. Help me verify one phone share.
+```
+
+You choose the Cloudflare account and sign in if needed. Approve the new Worker and local changes. Import the signed shortcut on the Mac, wait for it to sync and share the sample link from your phone. Tell the agent you shared it. It can run `npm run setup -- --verify-share` to look up only that link. Start a new session to confirm the client can retrieve it too. Verification of the server alone does not test the phone.
+
+### Install the skill separately
+
+From the repository root, choose one client. Installation only copies [the workflow](../skills/agentdrop-setup/SKILL.md). It does not start a deployment or change MCP settings.
+
+| Client | Install | Invoke in a new session |
+| --- | --- | --- |
+| Codex | `node scripts/install-skill.js codex` | `$agentdrop-setup` |
+| Claude Code | `node scripts/install-skill.js claude` | `/agentdrop-setup` |
+
+The guided workflow uses local [Codex HTTP header helpers](https://developers.openai.com/codex/config-reference/) or [Claude Code headersHelper](https://code.claude.com/docs/en/mcp). Use the manual instructions below if your version or organization does not support local helpers. The MCP-only path also runs on Linux. Use the manual client setup on Windows.
+
+### Run the same steps without a skill
+
+Use Node 24. Run `npm ci` once in a clean checkout. Replace `codex` with `claude` for Claude Code. Omit `--apple` for just the MCP client. The first command checks local prerequisites without deploying, generating keys or changing MCP configuration.
+
+```sh
+npm run setup -- --client codex --apple
+```
+
+For a **new** deployment only, sign in if needed, list the accounts and supply the chosen account ID. Cloudflare usage may incur charges. The setup creates a randomly named Worker with its own SQLite-backed inbox and no optional providers. No changes to wrangler.jsonc are required.
+
+```sh
+npx wrangler@4.177.0 login
+npm run setup -- --accounts
+npm run setup -- --client codex --apple --account ACCOUNT_ID --apply
+```
+
+For an **existing manual** deployment, keep the original `keys.secrets.json` at the repo root. Skip the new deployment commands. Use `npm run setup -- --base "$BASE" --client codex --apple` with your trusted Worker origin, check the plan and repeat with `--apply`. Both keys are sent to that origin for verification. The command refuses to replace unrelated client or iCloud settings. If you already have a working connection, keep it.
+
+The workflow stores the key pair, deployment state and a read-only authorization header in **~/.agentdrop/**. Back it up privately. Your MCP configuration references the local header file. Never post that file. With `--apple`, the workflow prepares the private iCloud configuration containing only the write key and server, and signs `~/.agentdrop/AgentDrop.shortcut`. Open it on your Mac to import it. The shortcut contains no credentials.
+
+### Resume or disconnect
+
+- If the URL was saved, rerun the plan, then use `npm run setup -- --client codex --apple --apply`. This verifies the same deployment and finishes missing steps. Use the same command with the other client to connect both.
+- If Wrangler stopped before returning an address, check the named Worker in the selected Cloudflare dashboard. Supply its confirmed origin with `--base` and `--apply`. Only if a deployment is still needed, use `--apply --retry` to deploy the same name and keys again.
+- If the shortcut or MCP configuration conflicts, keep the existing entry and check which inbox it belongs to. Never delete a private key file to retry setup.
+- To disconnect the client, remove just the guided `agentdrop` registration with `codex mcp remove agentdrop` or `claude mcp remove --scope user agentdrop`. Removing a skill or disconnecting a client leaves the Worker, inbox data, keys and shortcut in place.
+- The manual deployment and rotation commands below use the manual key file and Worker name. For a guided deployment, preserve the exact generated Worker name and account. A change of keys also requires updating the private read header and Apple configuration together.
+
+## Manual setup
+
+### 1. Deploy your own Worker
 
 If you already cloned the project and ran `npm ci` for the local demo, continue from that directory.
 
@@ -24,7 +75,7 @@ npm run deploy -- --secrets-file keys.secrets.json
 
 `npm run keys` creates two independent keys in an ignored local file and refuses to overwrite it. Back it up privately. For a redeploy use your existing keys. Keep secrets out of URLs, screenshots, issues, public shortcuts and agent project files.
 
-## 2. Verify before installing
+### 2. Verify before installing
 
 Set `BASE` to **your own trusted HTTPS origin** from the deploy output. Check the hostname carefully. This command sends both keys to that host. Use no trailing path.
 
@@ -35,7 +86,7 @@ npm run check -- "$BASE"
 
 Expect “Separate keys verified” and three read-only tools. This checks key separation, the MCP handshake and tool discovery. It never writes to the inbox or reads an item. To test actual storage, share a disposable sample once setup is complete. The optional `node scripts/smoke.js "$BASE" keys.secrets.json` writes **two persistent items**.
 
-## 3. Install the iPhone or iPad shortcut
+### 3. Install the iPhone or iPad shortcut
 
 Sign in with the same Apple Account on Mac and mobile. Enable Shortcuts sync and iCloud Drive for Shortcuts. On the Mac run the commands from the repository root.
 
@@ -53,7 +104,7 @@ Open **AgentDrop.shortcut** on the Mac and import it. When updating, replace the
 - **Control Center** — add a Run Shortcut control and select AgentDrop. Copy a web link, then tap the control. The v4 shortcut sends only the first HTTP(S) URL, including its query and fragment. Leave the system’s automatic “Get Clipboard” fallback off.
 - Allow file access, the connection and notifications when prompted. The v4 receipt **已收藏** means the item was stored. It does not guarantee that an optional provider finished.
 
-## 4. Connect a native MCP client
+### 4. Connect a native MCP client
 
 Only the **read** key belongs in the MCP client. In a trusted shell at the repo root load it into the environment without printing it.
 

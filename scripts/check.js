@@ -4,6 +4,35 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
+const auth = key => ({ Authorization: 'Bearer ' + key })
+const transport = (url, key, send) => new StreamableHTTPClientTransport(new URL('/mcp', url), {
+  fetch: send, requestInit: { headers: auth(key) }
+})
+const noRedirect = request => (target, init) => request(target, {
+  ...init, redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(12000), ...(init.signal ? [init.signal] : [])])
+})
+
+// Only look up the exact onboarding URL. Do not log any item or error payload.
+export async function checkSample(base, readKey, sampleUrl, request = fetch) {
+  const client = new Client({ name: 'agentdrop-sample', version: '1' })
+  async function call(name, args) {
+    const result = await client.callTool({ name, arguments: args })
+    if (result.isError) throw new Error()
+    return JSON.parse(result.content[0].text)
+  }
+  try {
+    await client.connect(transport(base, readKey, noRedirect(request)))
+    const [row] = await call('inbox_list', { query: sampleUrl, limit: 1 })
+    if (!row) return false
+    const item = await call('inbox_read', { id: row.id })
+    return item.body.includes(sampleUrl)
+  } catch {
+    throw new Error('Could not check the sample over MCP. Verify the connection and try again.')
+  } finally {
+    await client.close()
+  }
+}
+
 export async function check(base, keys, request = fetch) {
   const url = URL.parse(base)
   if (!url || url.protocol !== 'https:' || url.username || url.password ||
@@ -15,10 +44,7 @@ export async function check(base, keys, request = fetch) {
   if (!valid(READ_KEY) || !valid(WRITE_KEY) || READ_KEY === WRITE_KEY) {
     throw new Error('Expected two different keys in keys.secrets.json, each at least 32 characters.')
   }
-  const auth = key => ({ Authorization: 'Bearer ' + key })
-  const send = (target, init) => request(target, {
-    ...init, redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(12000), ...(init.signal ? [init.signal] : [])])
-  })
+  const send = noRedirect(request)
   // The handler checks authorization before the method. GET never writes.
   for (const [path, key, expected] of [
     ['/drop', READ_KEY, 401], ['/mcp', WRITE_KEY, 401],
@@ -40,9 +66,7 @@ export async function check(base, keys, request = fetch) {
 
   const client = new Client({ name: 'agentdrop-check', version: '1' })
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', url), {
-      fetch: send, requestInit: { headers: auth(READ_KEY) }
-    }))
+    await client.connect(transport(url, READ_KEY, send))
     const { tools } = await client.listTools()
     const names = tools.map(tool => tool.name).sort().join(', ')
     if (names === 'inbox_asset, inbox_list, inbox_read' && tools.every(tool => tool.annotations?.readOnlyHint)) {
