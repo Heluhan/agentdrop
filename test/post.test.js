@@ -129,3 +129,26 @@ test('upstream failure, empty oEmbed and cached details never trigger fallback o
   assert.equal(f.calls.length,2)
   assert.equal(f.store.get(id).content,'stored')
 })
+
+test('configured on-demand routes respect client, payment, access parameters and inbox-only choices',async t => {
+  const {connect} = await import('../scripts/connect.js')
+  const f = fixture(t)
+  const id = f.save('https://www.xiaohongshu.com/explore/abc?xsec_token=example')
+  f.options.env.EVERYINFRA_API_KEY = crypto.randomUUID()
+  await assert.rejects(f.run(id,'--via','configured'),/No built-in/)
+  connect(['--recipe','inbox-only-v1','--apply'],f.options)
+  await assert.rejects(f.run(id,'--via','everyinfra','--allow-access-link'),/Inbox only/)
+  const client = ['--client','claude']
+  connect([...client,'--provider','everyinfra','--platform','xiaohongshu','--apply'],f.options)
+  await f.run(id,...client)
+  assert.equal(f.last().choice,'@everyinfra')
+  const lookup = [id,...client,'--via','configured']
+  await assert.rejects(f.run(...lookup),/Confirm the cost/)
+  await assert.rejects(f.run(...lookup,'--allow-paid'),/access parameter/)
+  assert.equal(f.calls.length,0)
+  f.options.reply = () => Response.json({results:{text:'caption'}})
+  await f.run(...lookup,'--allow-paid','--allow-access-link')
+  assert.equal(f.last().status,'ready')
+  assert.equal(f.calls.length,1)
+  assert.equal(f.store.get(id).content,null)
+})

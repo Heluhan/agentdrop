@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { accounts, json, run, trustedOrigin, wrangler } from './setup.js'
-import { skillPlan } from './install-skill.js'
+import { skillNames, skillPlan } from './install-skill.js'
 import { check } from './check.js'
 import { workerTag } from './worker-tag.js'
 
@@ -106,7 +106,7 @@ export async function update(args, {
     log('Apply the same plan: add --apply --expect VERSION_ID. See docs/setup.md.')
     return
   }
-  const skill = skillPlan(opts.client, home, env)
+  const skills = skillNames.map(name => skillPlan(opts.client,home,env,name))
   const inbox = target(opts, home)
   const tag = workerTag()
   const api = await cloud(inbox, exec, request)
@@ -117,11 +117,11 @@ export async function update(args, {
   const changed = live.tag !== tag
   log('Inbox ' + inbox.base + ' · account ' + api.account + ' · current version ' + previous)
   log(changed ? 'Worker update available from this checkout (' + tag + ').' : 'Worker already current. No deployment needed.')
-  log(opts.client + ' skill: ' + skill.status + '. Only an unmodified earlier release can be upgraded.')
+  for (const skill of skills) log(opts.client+' '+skill.name+': '+skill.status+'. Only an unmodified earlier release can be upgraded.')
   log('Keep existing inbox, keys, MCP settings and Apple shortcut. No phone action needed.')
   if (inbox.remember) log('Applying will remember this deployment and keys file path in ~/.agentdrop/update.json.')
   if (!opts.apply) {
-    if (changed || skill.status === 'upgradable' || inbox.remember)
+    if (changed || skills.some(skill => skill.status === 'upgradable') || inbox.remember)
       log('Preview only. To apply, repeat with --apply --expect ' + previous)
     return
   }
@@ -150,9 +150,9 @@ export async function update(args, {
     writeFileSync(inbox.record, JSON.stringify(record) + '\n', {flag:'wx',mode:0o600})
     log('Saved the manual deployment address, account and keys file path for future updates.')
   }
-  if (skill.status === 'upgradable') {
+  for (const skill of skills) if (skill.status === 'upgradable') {
     skill.apply(true)
-    log('Updated the installed skill. Start a new agent session to use it.')
+    log('Updated '+skill.name+'. Start a new agent session to use it.')
   }
 }
 

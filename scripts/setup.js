@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { workerTag } from './worker-tag.js'
 import { check, checkSample } from './check.js'
+import { choices, serverName } from './choices.js'
 import { platforms } from '../src/locator.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -82,29 +83,29 @@ function codexServers(exec) {
   return list
 }
 
-// This mode is deliberately independent of deployment, inbox keys and registration.
-function socialPlan({ opts, home, env, dir, exec, log }) {
-  if (Object.keys(opts).some(key => !['client','discover','prefer','apply'].includes(key)) ||
-      (opts.apply && !opts.prefer?.length)) fail('Use --discover or --prefer separately from inbox setup.')
-  const safeName = name => typeof name === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(name) &&
-    !['agentdrop','disabled'].includes(name.toLowerCase())
-  const names = opts.client === 'codex' ?
+export function availableServers(client,home,env,exec) {
+  const names = client === 'codex' ?
     codexServers(exec).filter(server => server?.enabled === true).map(server => server.name) :
     Object.entries(json(claudeConfig(home,env))?.mcpServers ?? {})
       .filter(([,entry]) => entry && typeof entry === 'object' && !entry.disabled && entry.enabled !== false)
       .map(([name]) => name)
-  const available = new Set(names.filter(safeName))
-  const path = join(dir, 'social-' + opts.client + '.json')
-  const prefs = json(path) ?? {}
-  for (const [platform, name] of Object.entries(prefs)) {
-    if (!platforms.includes(platform) || !safeName(name)) fail('Invalid local social preferences. No changes made.')
-  }
+  return new Set(names.filter(serverName))
+}
+
+// This mode is deliberately independent of deployment, inbox keys and registration.
+function socialPlan({ opts, home, env, exec, log }) {
+  if (Object.keys(opts).some(key => !['client','discover','prefer','apply'].includes(key)) ||
+      (opts.apply && !opts.prefer?.length)) fail('Use --discover or --prefer separately from inbox setup.')
+  const available = availableServers(opts.client,home,env,exec)
+  const store = choices(home,opts.client)
+  const prefs = {...store.before}
   const seen = new Set()
   for (const pair of opts.prefer ?? []) {
     const [platform, name, ...extra] = pair.split('=')
     if (!platforms.includes(platform) || extra.length || seen.has(platform))
       fail('Use --prefer platform=server once per platform. Supported platforms: ' + platforms.join(', '))
     seen.add(platform)
+    if (prefs[platform]?.startsWith('@')) fail('Use npm run connect to preview replacing or forgetting a recipe choice.')
     if (name === 'disabled') delete prefs[platform]
     else {
       if (!available.has(name)) fail('Choose the exact name of a configured MCP server for this client.')
@@ -115,13 +116,8 @@ function socialPlan({ opts, home, env, dir, exec, log }) {
   const hint = /xiaohongshu|xhs|rednote|douyin|bilibili|twitter|youtube|tiktok|reddit|instagram|social|feedmcp/i
   const selected = Object.values(prefs)
   const candidates = [...available].filter(name => hint.test(name) || selected.includes(name)).sort()
-  const unavailable = Object.keys(prefs).filter(key => !available.has(prefs[key]))
-  if (opts.apply) {
-    mkdirSync(dir, { recursive:true, mode:0o700 })
-    const temp = path + '.' + randomId()
-    writeNew(temp, prefs)
-    renameSync(temp, path)
-  }
+  const unavailable = Object.keys(prefs).filter(key => serverName(prefs[key]) && !available.has(prefs[key]))
+  if (opts.apply) store.save(prefs)
   log(JSON.stringify({client:opts.client, candidates, preferences:prefs, unavailable, saved:!!opts.apply}))
 }
 
@@ -245,7 +241,7 @@ export async function setup(args, {
   const dir = join(home, '.agentdrop')
   const info = stat(dir)
   if (info && (!info.isDirectory() || (info.mode & 0o077))) fail('Expected a private ~/.agentdrop directory (0700).')
-  if (opts.discover || opts.prefer) return socialPlan({ opts, home, env, dir, exec, log })
+  if (opts.discover || opts.prefer) return socialPlan({ opts, home, env, exec, log })
   const statePath = join(dir, 'setup.json')
   const keysPath = join(dir, 'keys.secrets.json')
   const headerPath = join(dir, 'read-headers.json')

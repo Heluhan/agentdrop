@@ -16,12 +16,14 @@ You choose the Cloudflare account and sign in if needed. Approve the new Worker 
 
 ### Install the skill separately
 
-From the repository root, choose one client. Installation only copies [the workflow](../skills/agentdrop-setup/SKILL.md). It does not start a deployment or change MCP settings.
+From the repository root, choose one client. Installation copies [Setup](../skills/agentdrop-setup/SKILL.md) and [Connect](../skills/agentdrop-connect/SKILL.md). It does not start a deployment or change MCP settings.
 
 | Client | Install | Invoke in a new session |
 | --- | --- | --- |
-| Codex | `node scripts/install-skill.js codex` | `$agentdrop-setup` |
-| Claude Code | `node scripts/install-skill.js claude` | `/agentdrop-setup` |
+| Codex | `node scripts/install-skill.js codex` | `$agentdrop-setup` or `$agentdrop-connect` |
+| Claude Code | `node scripts/install-skill.js claude` | `/agentdrop-setup` or `/agentdrop-connect` |
+
+Append `agentdrop-setup` or `agentdrop-connect` to install only that skill. Add `--update` to upgrade recognized copies. The installer preserves customized copies. For a walkthrough of direct selection, comparison and switching, see [recipes](../recipes/README.md).
 
 The guided workflow uses local [Codex HTTP header helpers](https://developers.openai.com/codex/config-reference/) or [Claude Code headersHelper](https://code.claude.com/docs/en/mcp). Use the manual instructions below if your version or organization does not support local helpers. The MCP-only path also runs on Linux. Use the manual client setup on Windows.
 
@@ -114,6 +116,8 @@ To use the paid option, obtain your own restricted provider key. On a Mac run `n
 
 If the preview flags an access link, use `--allow-access-link` only after accepting that the provider will receive the Xiaohongshu access parameter. No retry through another provider is attempted. Results are untrusted data and are not written back to the inbox. If your Worker already stored details or is still processing them, check the original item instead. This workflow does not turn on automatic lookups.
 
+To use a [saved recipe](../recipes/README.md), add `--client codex` or `--client claude` to the preview and use `--via configured` for a single consented lookup. Paid configured lookups require `--allow-paid`. Explicit named adapters above are one-off choices. Inbox-only selections block both paths. The default client is Codex.
+
 ## Local social tools
 
 You can use this mode with an existing inbox. It does not require a Cloudflare login, deployment, write key or changes to MCP registrations. To upgrade a recognized unmodified copy of the skill, run `node scripts/install-skill.js codex --update` from the latest checkout. Replace `codex` with `claude` for Claude Code. If you customized it, review and merge the [workflow](../skills/agentdrop-setup/SKILL.md) manually.
@@ -128,7 +132,7 @@ npm run setup -- --client codex --prefer xiaohongshu=my-xhs --apply
 
 Discovery filters enabled entries from Codex's MCP list or Claude Code's user-level `mcpServers` by name. It skips unrelated names, disabled entries and AgentDrop itself. Candidates are hints. A custom name can still be selected explicitly. No tool is called. Check the current session for the actual read tool and login status. Project-only Claude servers will not appear here.
 
-Repeat `--prefer` for several [platforms](reference.md#optional-social-routing). With `--apply`, only the mapping of platforms to server names is written to `~/.agentdrop/social-codex.json` or `~/.agentdrop/social-claude.json`. Run discovery again to see saved preferences and unavailable mappings. Use `--prefer xiaohongshu=disabled --apply` to forget that choice. These settings never change cloud routing.
+Repeat `--prefer` for several [platforms](reference.md#optional-social-routing). With `--apply`, a one-step undo record is saved next to the shared mapping of platforms to MCP names or configured recipe choices in `~/.agentdrop/social-codex.json` or `~/.agentdrop/social-claude.json`. Run discovery again to see saved preferences and unavailable mappings. Use `--prefer xiaohongshu=disabled --apply` to forget that MCP choice. For a recipe selection use `npm run connect -- --forget --platform xiaohongshu` and review the preview. These settings never change cloud routing.
 
 Ask the skill “Read the Xiaohongshu note I just saved using my chosen tool.” It checks for stored details first. For missing details it can use the normalized locator with the selected tool if the tool accepts it. Some services require a login, a token or a different input shape. The agent should tell you if it cannot proceed. Local results are not written back to AgentDrop. Ordinary inbox reads and searches never run a lookup.
 

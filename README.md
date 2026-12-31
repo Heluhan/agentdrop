@@ -66,6 +66,10 @@ By default a link stays a link. AgentDrop makes no model calls, fetches no pages
 - **Read one post.** The [local helper](docs/setup.md#read-one-saved-post) can check an X post via FxTwitter or request a YouTube or TikTok preview with permission. A title and author may be available. No transcript is generated. Optional EveryInfra details for Xiaohongshu, Douyin or Bilibili require a separate key and may incur charges.
 - **Already have tools?** Choose [an existing MCP](docs/setup.md#local-social-tools). Local results stay in the conversation. To index extracted text when saving, configure [automatic Worker lookups](docs/reference.md#optional-social-routing) separately.
 
+### Choose a source with your agent
+
+The [Connect skill](skills/agentdrop-connect/SKILL.md) can use a [named recipe](recipes/README.md), compare current options when you need help choosing, or switch one platform and keep your other choices. Try “Set up public-v1 for YouTube only. Show me the title of my last saved video.” For an existing install, run `node scripts/install-skill.js codex agentdrop-connect` in a fresh checkout, then start a new session. Substitute `claude` for Claude Code.
+
 ## Before you deploy
 
 - **One inbox per deployment.** Anyone with its read key can read everything. The write key can consume storage and trigger enabled lookups. Keep both private.

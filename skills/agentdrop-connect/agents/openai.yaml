@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentDrop Connect"
+  short_description: "Choose and verify how to read saved social posts"
+  default_prompt: "Use $agentdrop-connect to check which saved social posts I can read and help me choose a source."

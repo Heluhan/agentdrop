@@ -1,0 +1,18 @@
+{
+  "cn-budget-v1": {
+    "label": "按需查询国内帖子 · Metered post details",
+    "routes": {"xiaohongshu": "everyinfra", "douyin": "everyinfra"}
+  },
+  "public-v1": {
+    "label": "无需社媒密钥 · Keyless public posts and previews",
+    "routes": {"twitter": "fxtwitter", "youtube": "public-preview", "tiktok": "public-preview"}
+  },
+  "mixed-v1": {
+    "label": "中外平台按需读取 · Mixed on-demand access",
+    "routes": {"xiaohongshu": "everyinfra", "douyin": "everyinfra", "twitter": "fxtwitter", "youtube": "public-preview", "tiktok": "public-preview"}
+  },
+  "inbox-only-v1": {
+    "label": "仅用收件箱已有内容 · No extra lookups",
+    "routes": {"xiaohongshu": "inbox", "douyin": "inbox", "bilibili": "inbox", "twitter": "inbox", "youtube": "inbox", "tiktok": "inbox", "reddit": "inbox", "instagram": "inbox"}
+  }
+}
