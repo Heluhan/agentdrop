@@ -60,10 +60,11 @@ By default a link stays a link. AgentDrop makes no model calls, fetches no pages
 
 ## Reading a saved social post
 
-No social MCP is required. Pick the point at which a link may leave your inbox.
+**Start without a social MCP or API key.** Save a link first. Then ask “Read my last saved post. Try the public page if needed. Tell me if you hit a login screen and skip paid services.” If the page is inaccessible, share the text or a screenshot directly.
 
-- **When you ask.** Tell the setup skill “Show me my existing social MCPs. Use my chosen one for Xiaohongshu only when I ask for a saved post.” [Local preferences](docs/setup.md#local-social-tools) help the agent pick a read tool. Results stay in the conversation.
-- **When you save.** To search extracted text later, [choose a Worker route per platform](docs/reference.md#optional-social-routing). Mix built-in APIs, your HTTPS service or a remote MCP tool. The original survives failed lookups. There is no automatic fallback to a different provider.
+- **Copy Link only?** Copy the link, then tap AgentDrop in Control Center. Add Run Shortcut once. The same shortcut also works from the system Share Sheet.
+- **Read one post.** The [local helper](docs/setup.md#read-one-saved-post) can check an X post via FxTwitter or request a YouTube or TikTok preview with permission. A title and author may be available. No transcript is generated. Optional EveryInfra details for Xiaohongshu, Douyin or Bilibili require a separate key and may incur charges.
+- **Already have tools?** Choose [an existing MCP](docs/setup.md#local-social-tools). Local results stay in the conversation. To index extracted text when saving, configure [automatic Worker lookups](docs/reference.md#optional-social-routing) separately.
 
 ## Before you deploy
 

@@ -12,25 +12,35 @@ const noRedirect = request => (target, init) => request(target, {
   ...init, redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(12000), ...(init.signal ? [init.signal] : [])])
 })
 
-// Only look up the exact onboarding URL. Do not log any item or error payload.
-export async function checkSample(base, readKey, sampleUrl, request = fetch) {
-  const client = new Client({ name: 'agentdrop-sample', version: '1' })
+// Restrict the local helpers to the two read-only inbox text tools.
+export async function withInboxReader(base, readKey, request, use) {
+  const client = new Client({ name: 'agentdrop-reader', version: '1' })
   async function call(name, args) {
+    if (!['inbox_read','inbox_list'].includes(name)) throw new Error()
     const result = await client.callTool({ name, arguments: args })
     if (result.isError) throw new Error()
     return JSON.parse(result.content[0].text)
   }
   try {
     await client.connect(transport(base, readKey, noRedirect(request)))
-    const [row] = await call('inbox_list', { query: sampleUrl, limit: 1 })
-    if (!row) return false
-    const item = await call('inbox_read', { id: row.id })
-    return item.body.includes(sampleUrl)
+    return await use(call)
   } catch {
-    throw new Error('Could not check the sample over MCP. Verify the connection and try again.')
+    throw new Error('Could not read the requested item over MCP. Verify the connection and try again.')
   } finally {
     await client.close()
   }
+}
+
+// Look up only the current trial. Never log private shares or error payloads.
+export async function checkSample(base, readKey, sampleUrl, request = fetch, exact = false) {
+  const item = await withInboxReader(base,readKey,request,async call => {
+    const [row] = await call('inbox_list', { query: sampleUrl, limit: 1 })
+    return row && call('inbox_read', { id: row.id })
+  })
+  if (!item || item.mime !== 'text/plain' || item.bytes || !item.body.includes(sampleUrl)) return false
+  if (exact && (item.body !== sampleUrl || item.next != null))
+    throw new Error('The link arrived with extra text. Copy the test line, then use Control Center instead of the Share Sheet.')
+  return true
 }
 
 export async function check(base, keys, request = fetch) {

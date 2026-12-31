@@ -223,14 +223,18 @@ function applePlan({ home, base, keys, dir, exec, platform, log }) {
 
 export async function setup(args, {
   home = homedir(), env = process.env, platform = process.platform, exec = run,
-  verify = check, verifyShare = checkSample, log = console.log, project = root
+  verify = check, verifyShare = (base,key,sample,exact) => checkSample(base,key,sample,fetch,exact),
+  log = console.log, project = root
 } = {}) {
   const { values: opts } = parseArgs({ args, options: {
     client: { type: 'string', default: 'codex' }, apple: { type: 'boolean' },
     discover: { type: 'boolean' }, prefer: { type: 'string', multiple: true },
     account: { type: 'string' }, accounts: { type: 'boolean' },
-    'verify-share': { type: 'boolean' }, apply: { type: 'boolean' }, base: { type: 'string' }, retry: { type: 'boolean' }
+    sample: { type: 'string' }, 'verify-share': { type: 'boolean' }, apply: { type: 'boolean' }, base: { type: 'string' }, retry: { type: 'boolean' }
   } })
+  if (opts.sample !== undefined && (!['share','clipboard'].includes(opts.sample) ||
+      !(args.length === 2 && args[0] === '--sample' || args.length === 1 && args[0] === '--sample=' + opts.sample)))
+    fail('Use --sample share or --sample clipboard on its own.')
   if (opts['verify-share'] && args.length !== 1) fail('Use --verify-share on its own.')
   if (opts.accounts) {
     if (args.length !== 1) fail('Use --accounts on its own.')
@@ -272,12 +276,27 @@ export async function setup(args, {
   if (opts.retry && (!state?.worker || base)) fail('--retry is only for an unfinished deployment.')
   if (opts.account && (base || state) && opts.account !== state?.account)
     fail('Do not change Cloudflare accounts for a configured inbox.')
-  if (opts['verify-share']) {
-    if (!base || !state || !/^[a-f0-9]{16}$/.test(state.sample)) fail('Finish setup before checking a share.')
+  const saveState = data => {
+    const temp = statePath + '.' + randomId()
+    writeNew(temp, data)
+    renameSync(temp, statePath)
+  }
+  if (opts.sample || opts['verify-share']) {
+    if (!base || !state?.base || !/^[a-f0-9]{16}$/.test(state.sample)) fail('Finish setup before checking a share.')
+    if (opts.sample) {
+      const sample = randomId()
+      saveState({...state, sample, sampleMode:opts.sample})
+      log(opts.sample === 'clipboard' ? 'Copy the entire next line and run AgentDrop from Control Center.' :
+        'Use the Share Sheet to send the next URL to AgentDrop.')
+      log(opts.sample === 'clipboard' ? 'AgentDrop test ' + sampleUrl(sample) + ' end' : sampleUrl(sample))
+      return
+    }
     const sample = sampleUrl(state.sample)
-    if (!await verifyShare(base, keys.READ_KEY, sample))
-      fail('Sample not found. Share this exact URL from the phone and retry: ' + sample)
-    log('Sample URL including query and fragment retrieved via MCP. Open a fresh client session to use the inbox.')
+    const clipboard = state.sampleMode === 'clipboard'
+    if (!await verifyShare(base, keys.READ_KEY, sample, clipboard))
+      fail('Sample not found. ' + (clipboard ? 'Copy the full test line and run AgentDrop from Control Center: AgentDrop test ' + sample + ' end' :
+        'Share this exact URL from the phone and retry: ' + sample))
+    log((clipboard ? 'Only the URL was saved. ' : '') + 'Sample URL including query and fragment retrieved via MCP. Open a fresh client session to use the inbox.')
     return
   }
   const previousHeaders = json(headerPath)
@@ -300,11 +319,6 @@ export async function setup(args, {
     return
   }
 
-  const saveState = data => {
-    const temp = statePath + '.' + randomId()
-    writeNew(temp, data)
-    renameSync(temp, statePath)
-  }
   if (!base) {
     const account = state?.account || opts.account
     if (!account || !accounts(exec).some(a => a.id === account))
@@ -341,6 +355,8 @@ export async function setup(args, {
   log('Configured ' + opts.client + ' for ' + base + '/mcp. Start a new client session.')
   const shortcut = apple && apple(base, keysPath)
   if (shortcut) log('Import on this Mac if not already installed: ' + shortcut)
+  // Never report an older successful share as evidence for a new setup run.
+  if (state?.base) saveState({...state, sample:randomId(), sampleMode:'share'})
   log('Share this URL from your phone: ' + sampleUrl(json(statePath).sample))
   log('When shared, run npm run setup -- --verify-share to check that URL over MCP.')
 }

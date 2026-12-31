@@ -9,7 +9,8 @@ const source = fileURLToPath(new URL('../skills/agentdrop-setup/', import.meta.u
 const files = ['SKILL.md', 'agents/openai.yaml']
 const originals = new Set([
   'cbfc614f65541b84d2a26223b91297ee89f9666c3174f05724b0c5b7cabf111d', // 0dd04c6
-  '406b4fc5350325ad580c578afa6c4d2bbcfbbbc716bdf5660d748e57656ea7f3'  // bf11ce5
+  '406b4fc5350325ad580c578afa6c4d2bbcfbbbc716bdf5660d748e57656ea7f3', // bf11ce5
+  '6030e06ac30c9afb2c2a9361683bc4995366d5c00b3c7eac1e0ac6074473389f'  // 1d65e00
 ])
 const stat = path => lstatSync(path, { throwIfNoEntry:false })
 

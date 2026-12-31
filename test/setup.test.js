@@ -108,7 +108,8 @@ test('one deployment, two clients, separate Apple and agent credentials, repeata
   assert.equal(f.checked.length, 4)
   assert.equal(json(f.claude).mcpServers.agentdrop.url, base + '/mcp')
   assert.equal(readFileSync(f.codex, 'utf8'), cfg)
-  assert(f.logs.at(-2).includes(sample + '?test=1#hello'))
+  assert.notEqual(json(f.state).sample,sample)
+  assert(f.logs.at(-2).includes(json(f.state).sample + '?test=1#hello'))
   const publicOutput = JSON.stringify([f.logs, f.calls, cfg, json(f.claude), json(f.state)])
   for (const value of Object.values(keys)) {
     assert(!publicOutput.includes(value))
@@ -280,4 +281,45 @@ test('MCP preferences reject unknown, disabled, duplicate or unsafe routes witho
   symlinkSync(f.claude,join(f.dir,'social-claude.json'))
   await assert.rejects(prefer('twitter=my-xhs'), /regular file/)
   assert.equal(f.calls.length,0)
+})
+
+test('phone trials use fresh links and clipboard checks require only the first URL, including its query and fragment', async t => {
+  const f = fixture(t)
+  await assert.rejects(f.run('--sample','clipboard'), /Finish setup/)
+  await assert.rejects(f.run('--sample','clipboard','--apply'), /on its own/)
+  await assert.rejects(f.run('--sample','unknown'), /on its own/)
+  await f.run(...apply)
+  const {db,store} = memoryInbox()
+  t.after(() => db.close())
+  const keys = json(f.keysPath)
+  const handler = createHandler({store})
+  f.options.verifyShare = (base,key,url,exact) => checkSample(base,key,url,
+    (target,init) => handler(new Request(target,init),keys),exact)
+  const send = async (body,suffix='') => {
+    const response = await handler(new Request(json(f.state).base+'/drop?receipt=short'+suffix,{
+      method:'POST',headers:{Authorization:'Bearer '+keys.WRITE_KEY},body
+    }),keys)
+    assert.equal(await response.text(),'已收藏')
+  }
+  await f.run('--sample','share')
+  const share = f.logs.at(-1)
+  await send(share)
+  await f.run('--verify-share')
+  await f.run('--sample','clipboard')
+  const line = f.logs.at(-1)
+  const link = line.split(' ')[2]
+  assert.match(link,/\?test=1#hello$/)
+  assert.notEqual(link,share)
+  await assert.rejects(f.run('--verify-share'),/Sample not found/)
+  await send(JSON.stringify({link:link.split('#')[0]}),'&format=clip3')
+  await assert.rejects(f.run('--verify-share'),/Sample not found/)
+  await send(line)
+  await assert.rejects(f.run('--verify-share'),/extra text/)
+  await send(JSON.stringify({link}),'&format=clip3')
+  await f.run('--verify-share')
+  assert.match(f.logs.at(-1),/Only the URL/)
+  await f.run(...apply)
+  await assert.rejects(f.run('--verify-share'),/Sample not found/)
+  assert.equal(f.deployed.length,1)
+  assert.deepEqual(json(f.keysPath),keys)
 })

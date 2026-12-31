@@ -10,6 +10,7 @@
     "keys": "node scripts/keys.js",
     "check": "node scripts/check.js",
     "update": "node scripts/update.js",
+    "post": "node scripts/post.js",
     "setup": "node scripts/setup.js"
   },
   "engines": {

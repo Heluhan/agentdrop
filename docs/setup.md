@@ -12,7 +12,7 @@ For a local Mac with iCloud Drive, Shortcuts and a current Codex or Claude Code 
 Install and run skills/agentdrop-setup from https://github.com/Heluhan/agentdrop for this client and my iPhone. Reuse my inbox if I have one. Show me the Cloudflare account before deploying. Keep keys out of chat. Help me verify one phone share.
 ```
 
-You choose the Cloudflare account and sign in if needed. Approve the new Worker and local changes. Import the signed shortcut on the Mac, wait for it to sync and share the sample link from your phone. Tell the agent you shared it. It can run `npm run setup -- --verify-share` to look up only that link. Start a new session to confirm the client can retrieve it too. Verification of the server alone does not test the phone.
+You choose the Cloudflare account and sign in if needed. Approve the new Worker and local changes. Import the signed shortcut on the Mac, wait for it to sync and try the [phone capture](#check-a-phone-capture) you use most. Tell the agent you shared it. It can run `npm run setup -- --verify-share` to look up only that link. Start a new session to confirm the client can retrieve it too. Verification of the server alone does not test the phone.
 
 ### Install the skill separately
 
@@ -86,6 +86,33 @@ npm run update -- --client codex --apply --expect VERSION_ID
 The first update of a Worker without an AgentDrop version tag stages a fresh build. After that, matching Worker inputs skip upload, including changes confined to the documentation, setup scripts and skill. The helper [stages a version](https://developers.cloudflare.com/workers/wrangler/commands/workers/#versions-upload) with `--keep-vars` and `--strict`, compares binding metadata with the active deployment, and checks the previous version again before switching traffic. It leaves secrets in Cloudflare. It checks key separation and the three MCP tools after deployment. It upgrades recognized, unmodified skill copies for the selected client, leaving custom and absent copies alone. It never edits client registrations, iCloud files or phone settings.
 
 **Recovery.** Keep the previous version ID printed before activation. A failed staging check leaves the previous version serving traffic. If activation is uncertain or the final check fails, inspect the deployment and rerun the preview before trying again. If necessary, select the previous compatible version in the Cloudflare dashboard. [Worker versions](https://developers.cloudflare.com/workers/versions-and-deployments/) do not roll back stored inbox data. Use a reviewed manual deployment for custom domains without a known workers.dev origin, split traffic, conflicting settings, changed bindings or pending storage migrations.
+
+## Check a phone capture
+
+One v4 shortcut covers both entry points. Test the one you need. Run the commands on the computer used for guided setup.
+
+| Entry point | Get a fresh sample | On the phone |
+| --- | --- | --- |
+| Copy Link in an app's own menu | `npm run setup -- --sample clipboard` | Copy the entire last line including the words around the URL. In Control Center, tap AgentDrop. Add Run Shortcut and choose your working copy once. |
+| System Share Sheet | `npm run setup -- --sample share` | Share the printed URL to AgentDrop. |
+
+After the receipt, run `npm run setup -- --verify-share`. The check searches only for the current sample and its unique query and fragment. The clipboard test also requires the text around the link to be gone. An older successful trial cannot satisfy a newly generated one. Each new sample replaces the previous test ID locally. The sample is only added to the inbox when you send it. A receipt confirms storage, even if a post cannot be fetched.
+
+## Read one saved post
+
+No social tools are required to save or retrieve a link. First ask the agent to check the content you shared. With your permission and a web-capable agent, it can try the public page. A page behind login may require sharing the text or a screenshot through the Share Sheet. For a screenshot, use a supported image format and a client that can read images.
+
+On the original guided or updated computer, use a checkout with `npm ci --ignore-scripts` completed. Get a single item's ID from AgentDrop and preview it with `npm run post -- ITEM_ID`. This only reads the first page of that item from your inbox. It reports an available source, whether it requires a key, potential charges and sensitive Xiaohongshu parameters. It never contacts a social provider during preview. The first recognized link is used. Check it matches the intended post before proceeding.
+
+| Option to add to the preview command | Destination and data sent |
+| --- | --- |
+| `--via fxtwitter` | Numeric X post ID to FxTwitter, no social key |
+| `--via public-preview` | Normalized URL to YouTube or TikTok oEmbed, no social key. Titles, authors and thumbnails can be unavailable. |
+| `--via everyinfra` | Normalized Xiaohongshu, Douyin or Bilibili locator to [EveryInfra](https://everyinfra.com/market/social), may incur charges. A Douyin short link can be checked once for a redirect without credentials. |
+
+To use the paid option, obtain your own restricted provider key. On a Mac run `npm run post -- --connect everyinfra` and enter it in the masked system dialog. This saves the key as **plaintext** in `~/.agentdrop/everyinfra.secret.json` (0600) and makes no provider request. To disconnect, remove only that file and revoke the provider key if needed. Alternatively supply `EVERYINFRA_API_KEY` through a private shell environment. A saved file takes precedence. Never paste a key into chat, a command argument, a shortcut or the repository.
+
+If the preview flags an access link, use `--allow-access-link` only after accepting that the provider will receive the Xiaohongshu access parameter. No retry through another provider is attempted. Results are untrusted data and are not written back to the inbox. If your Worker already stored details or is still processing them, check the original item instead. This workflow does not turn on automatic lookups.
 
 ## Local social tools
 
