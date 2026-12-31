@@ -9,11 +9,12 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
+import { workerTag } from './worker-tag.js'
 import { check, checkSample } from './check.js'
 import { platforms } from '../src/locator.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const wrangler = ['--yes', 'wrangler@4.177.0']
+export const wrangler = ['--yes', 'wrangler@4.177.0']
 const randomId = () => randomBytes(8).toString('hex')
 const sampleUrl = id => 'https://example.org/agentdrop/' + id + '?test=1#hello'
 const safeFile = { flag: 'wx', mode: 0o600 }
@@ -26,7 +27,7 @@ function read(path) {
   if (!info.isFile()) fail('Expected a regular file at ' + path + '. No links or directories.')
   return readFileSync(path, 'utf8')
 }
-function json(path) {
+export function json(path) {
   const data = read(path)
   if (data === undefined) return
   try {
@@ -39,7 +40,7 @@ function writeNew(path, data) {
   writeFileSync(path, JSON.stringify(data) + '\n', safeFile)
 }
 
-function run(cmd, args, { input, env, cwd = root, error } = {}) {
+export function run(cmd, args, { input, env, cwd = root, error } = {}) {
   const result = spawnSync(cmd, args, {
     cwd, input, env: { ...process.env, ...env }, encoding: 'utf8',
     timeout: 180000, maxBuffer: 4 * 1024 * 1024
@@ -53,7 +54,7 @@ function parseOutput(data, message) {
   try { return JSON.parse(data) } catch { fail(message) }
 }
 
-function accounts(exec) {
+export function accounts(exec) {
   const error = 'Cannot list Cloudflare accounts. Check connectivity or run npx wrangler@4.177.0 login.'
   const output = exec('npx', [...wrangler, 'whoami', '--json'], { error })
   const user = parseOutput(output, error)
@@ -61,7 +62,7 @@ function accounts(exec) {
   return user.accounts.filter(a => /^[a-f0-9]{32}$/i.test(a.id)).map(({ id, name }) => ({ id, name }))
 }
 
-function trustedOrigin(base) {
+export function trustedOrigin(base) {
   const url = URL.parse(base)
   if (url?.protocol !== 'https:' || ![url.origin, url.origin + '/'].includes(base))
     fail('Use the exact HTTPS Worker origin with no path, credentials, query or fragment.')
@@ -176,13 +177,25 @@ function clientPlan({ client, base, home, env, exec, headerPath }) {
   }
 }
 
-function applePlan({ home, base, keys, dir, exec, platform }) {
+function applePlan({ home, base, keys, dir, exec, platform, log }) {
   if (platform !== 'darwin') fail('Apple setup needs a Mac. Omit --apple for the MCP client only.')
   const cloud = join(home, 'Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents')
   if (!existsSync(cloud)) fail('Enable iCloud Drive for Shortcuts and open Shortcuts on this Mac first.')
   const existing = json(join(cloud, 'AgentDrop.json'))
   if (existing && (!base || !keys || !isDeepStrictEqual(existing, { server: base, writeKey: keys.WRITE_KEY })))
     fail('A different iCloud Shortcuts/AgentDrop.json already exists. It was left untouched.')
+  // An existing library entry is a hint, not proof of its version or iCloud sync.
+  if (existing) {
+    let copies
+    try {
+      copies = exec('/usr/bin/shortcuts', ['list']).split(/\r?\n/).filter(name => /^AgentDrop(?: \d+)?$/i.test(name))
+    } catch { /* The user may have denied library access. Never force a second import. */ }
+    if (copies?.length) {
+      log('Found ' + copies.join(', ') + ' and matching iCloud settings. Try a share before replacing anything.')
+      return () => null
+    }
+    if (!copies) log('Cannot check the Shortcuts library. Try your existing shortcut before importing a copy.')
+  }
   const python = '/usr/bin/python3'
   exec(python, ['-c', 'import plistlib'], { error: 'Install the Apple command line tools for Python 3.' })
   exec('/usr/bin/shortcuts', ['sign', '--help'])
@@ -232,10 +245,13 @@ export async function setup(args, {
   const statePath = join(dir, 'setup.json')
   const keysPath = join(dir, 'keys.secrets.json')
   const headerPath = join(dir, 'read-headers.json')
-  const manual = join(project, 'keys.secrets.json')
   const state = json(statePath)
+  const updated = !state && json(join(dir, 'update.json'))
+  const manual = updated ? updated.keysPath : join(project, 'keys.secrets.json')
+  if (updated && (!updated.base || !updated.keysPath || (opts.base && trustedOrigin(opts.base) !== updated.base)))
+    fail('Check the existing deployment in ~/.agentdrop/update.json before changing the target.')
   let keys = json(keysPath)
-  let base = opts.base !== undefined ? trustedOrigin(opts.base) : state?.base
+  let base = opts.base !== undefined ? trustedOrigin(opts.base) : state?.base ?? (updated ? trustedOrigin(updated.base) : undefined)
   if (state && !state.base && !state.worker) fail('Incomplete setup.json. Restore a valid setup before continuing.')
   if (state?.base && trustedOrigin(state.base) !== base) fail('This computer is bound to a different inbox.')
   if (state && !keys) fail('Restore the original ~/.agentdrop/keys.secrets.json before resuming.')
@@ -243,7 +259,7 @@ export async function setup(args, {
   if (!state && !base && stat(manual)) fail('Existing manual keys found. Use --base with their trusted Worker origin.')
   if (!state && base) {
     keys = json(manual)
-    if (!keys) fail('An existing inbox needs its original keys.secrets.json at the repo root.')
+    if (!keys) fail(updated ? 'Restore the original keys file at the saved path.' : 'An existing inbox needs its original keys.secrets.json at the repo root.')
   }
   if (keys && (keys.READ_KEY === keys.WRITE_KEY || ![keys.READ_KEY, keys.WRITE_KEY].every(
     key => typeof key === 'string' && /^[!-~]{32,}$/.test(key)))) fail('Invalid key pair. Restore the original keys.')
@@ -276,7 +292,7 @@ export async function setup(args, {
       (opts.apple ? ' Prepare iCloud write configuration and signed shortcut.' : ''))
   }
   const client = clientPlan({ client: opts.client, home, env, base, exec, headerPath })
-  const apple = opts.apple && applePlan({ home, base, keys, dir, exec, platform })
+  const apple = opts.apple && applePlan({ home, base, keys, dir, exec, platform, log })
   if (!opts.apply) {
     log(base ? 'Ready to connect. Add --apply to proceed.' :
       state ? 'Resume with --apply --base HTTPS_ORIGIN or explicitly retry with --apply --retry.' :
@@ -301,7 +317,7 @@ export async function setup(args, {
       writeNew(statePath, { worker, account })
     }
     log('Deploying ' + worker + ' to the selected Cloudflare account.')
-    const output = exec('npx', [...wrangler, 'deploy', '--name', worker, '--strict', '--secrets-file', keysPath], {
+    const output = exec('npx', [...wrangler, 'deploy', '--name', worker, '--strict', '--tag', workerTag(), '--secrets-file', keysPath], {
       env: { CLOUDFLARE_ACCOUNT_ID: account, NO_COLOR: '1' },
       error: 'Deployment was not confirmed. Check Wrangler login, permissions and workers.dev. Keys were retained.'
     })
@@ -315,15 +331,16 @@ export async function setup(args, {
 
   await verify(base, keys)
   log('Verified separate keys and three read-only MCP tools. No inbox items were accessed.')
-  if (opts.base && !state?.base) {
+  if ((opts.base || updated) && !state?.base) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (!state) writeNew(keysPath, { READ_KEY: keys.READ_KEY, WRITE_KEY: keys.WRITE_KEY })
-    saveState({ ...state, base, sample: randomId() })
+    saveState({ ...state, ...(updated ? {account:updated.account} : {}), base, sample: randomId() })
   }
   if (!previousHeaders) writeNew(headerPath, headers())
   client(base)
   log('Configured ' + opts.client + ' for ' + base + '/mcp. Start a new client session.')
-  if (apple) log('Import on this Mac if not already installed: ' + apple(base, keysPath))
+  const shortcut = apple && apple(base, keysPath)
+  if (shortcut) log('Import on this Mac if not already installed: ' + shortcut)
   log('Share this URL from your phone: ' + sampleUrl(json(statePath).sample))
   log('When shared, run npm run setup -- --verify-share to check that URL over MCP.')
 }

@@ -53,9 +53,43 @@ The workflow stores the key pair, deployment state and a read-only authorization
 - To disconnect the client, remove just the guided `agentdrop` registration with `codex mcp remove agentdrop` or `claude mcp remove --scope user agentdrop`. Removing a skill or disconnecting a client leaves the Worker, inbox data, keys and shortcut in place.
 - The manual deployment and rotation commands below use the manual key file and Worker name. For a guided deployment, preserve the exact generated Worker name and account. A change of keys also requires updating the private read header and Apple configuration together.
 
+## Update an existing inbox
+
+Ask the installed skill to **update AgentDrop**. It uses a fresh copy of the official GitHub main branch, checks the target, and updates only what needs to change. Older installations can use the [copyable prompt](../README.md#already-installed). This is an on-demand update. It installs no background updater and grants the project no access to your deployment.
+
+| Change | What the user does |
+| --- | --- |
+| Worker, search or social lookup updates | Ask for an update on the setup computer. Reauthorize Cloudflare if your login expired. Keep the v4 shortcut and existing MCP connection. |
+| Skill instructions only | Start a new client session after the skill is updated. For a local-only upgrade run `node scripts/install-skill.js codex --update` from the new checkout. |
+| A change to the phone actions themselves | Only then consider replacing the shortcut. Try a share before removing any working copy. Recheck the Control Center target only if you use it. |
+| New credentials or a different server | This is a migration. Follow the credential rotation notes below. A routine update never rotates keys. |
+
+### Running an update without a skill
+
+Use Node 24 on the original setup computer. Start with a clean checkout of the code you want to deploy. The CLI uses **the current checkout**. It does not fetch GitHub or overwrite local changes. Avoid running an older copy over a newer deployment. For a customized fork, use your own reviewed source.
+
+```sh
+git clone --depth 1 --branch main https://github.com/Heluhan/agentdrop.git agentdrop-update
+cd agentdrop-update
+npm ci --ignore-scripts
+npm run update -- --client codex
+```
+
+Use a new directory for each checkout. Substitute `claude` for Claude Code. For the first update of a manual install without saved setup state, add `--base "$BASE" --keys-file "/absolute/path/to/keys.secrets.json"` to both commands. Use your own original HTTPS workers.dev origin. If several accounts are available, supply the original `--account ACCOUNT_ID`. On success the helper remembers the account, Worker, address and file path in `~/.agentdrop/update.json`. Keep the original private file in place.
+
+The preview uses your existing Wrangler OAuth login or API token to read [account metadata](https://developers.cloudflare.com/api/workers/subdomains/methods/get/) and Worker versions from Cloudflare. It checks the saved address, active deployment, keys and MCP tools. It never reads shares. It prints the active version ID and whether the Worker and selected client's skill need updates. To apply the plan in that same checkout, keep any manual options and replace `VERSION_ID` with the printed ID.
+
+```sh
+npm run update -- --client codex --apply --expect VERSION_ID
+```
+
+The first update of a Worker without an AgentDrop version tag stages a fresh build. After that, matching Worker inputs skip upload, including changes confined to the documentation, setup scripts and skill. The helper [stages a version](https://developers.cloudflare.com/workers/wrangler/commands/workers/#versions-upload) with `--keep-vars` and `--strict`, compares binding metadata with the active deployment, and checks the previous version again before switching traffic. It leaves secrets in Cloudflare. It checks key separation and the three MCP tools after deployment. It upgrades recognized, unmodified skill copies for the selected client, leaving custom and absent copies alone. It never edits client registrations, iCloud files or phone settings.
+
+**Recovery.** Keep the previous version ID printed before activation. A failed staging check leaves the previous version serving traffic. If activation is uncertain or the final check fails, inspect the deployment and rerun the preview before trying again. If necessary, select the previous compatible version in the Cloudflare dashboard. [Worker versions](https://developers.cloudflare.com/workers/versions-and-deployments/) do not roll back stored inbox data. Use a reviewed manual deployment for custom domains without a known workers.dev origin, split traffic, conflicting settings, changed bindings or pending storage migrations.
+
 ## Local social tools
 
-You can use this mode with an existing inbox. It does not require a Cloudflare login, deployment, write key or changes to MCP registrations. To upgrade the original unmodified skill from `0dd04c6`, run `node scripts/install-skill.js codex --update` from the latest checkout. Replace `codex` with `claude` for Claude Code. If you customized it, review and merge the [workflow](../skills/agentdrop-setup/SKILL.md) manually.
+You can use this mode with an existing inbox. It does not require a Cloudflare login, deployment, write key or changes to MCP registrations. To upgrade a recognized unmodified copy of the skill, run `node scripts/install-skill.js codex --update` from the latest checkout. Replace `codex` with `claude` for Claude Code. If you customized it, review and merge the [workflow](../skills/agentdrop-setup/SKILL.md) manually.
 
 Ask the skill to find tools you already have or run the following commands. Substitute a configured server name for `my-xhs`. Preview before saving.
 
@@ -116,7 +150,7 @@ shortcuts sign -i unsigned.shortcut -o AgentDrop.shortcut
 
 The first command creates the private plaintext file **iCloud Drive → Shortcuts → AgentDrop.json**. It contains the server and write key only. The command refuses to replace a different file. Anyone with this file can submit shares. The generated shortcut reads it at runtime and contains neither key.
 
-Open **AgentDrop.shortcut** on the Mac and import it. When updating, replace the existing shortcut and verify the correct copy synced to your phone. Keep your configuration. If migrating from the old two-shortcut setup, test one file before retiring AgentDrop-File.
+For the first install, open **AgentDrop.shortcut** on the Mac and import it once. If you see AgentDrop or AgentDrop 1 already, try sharing with the existing copy before importing another. A matching name on the Mac cannot verify the phone version. Keep your configuration. If migrating from the old two-shortcut setup, test one file before retiring AgentDrop-File.
 
 - **Share Sheet** — choose AgentDrop for a link, selected text or one file. Explicit shares do not read the clipboard. Unknown input types go through the file route.
 - **Control Center** — add a Run Shortcut control and select AgentDrop. Copy a web link, then tap the control. The v4 shortcut sends only the first HTTP(S) URL, including its query and fragment. Leave the system’s automatic “Get Clipboard” fallback off.

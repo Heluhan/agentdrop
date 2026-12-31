@@ -60,6 +60,7 @@ function fixture(t) {
         return 'https://unrelated.example.workers.dev\n  https://' + name + '.example.workers.dev\n'
       }
       if (cmd === '/usr/bin/shortcuts') {
+        if (args[0] === 'list') return 'AgentDrop 1\nOther\n'
         if (args.includes('--help')) return
         return writeFileSync(args.at(-1), readFileSync(args[2]))
       }
@@ -99,6 +100,11 @@ test('one deployment, two clients, separate Apple and agent credentials, repeata
   await f.run('--apply', '--client', 'claude')
   await f.run('--apply', '--client', 'claude')
   assert.equal(f.deployed.length, 1)
+  assert(f.logs.some(line => line.includes('Found AgentDrop 1 and matching iCloud')))
+  assert.equal(f.logs.filter(line => line.startsWith('Import on this Mac')).length, 1)
+  assert.equal(f.calls.filter(([cmd,args]) => cmd === '/usr/bin/shortcuts' && args[0] === 'sign' && args.includes('-i')).length, 1)
+  const deploy = f.calls.find(([,args]) => args.includes('deploy'))[1]
+  assert.match(deploy[deploy.indexOf('--tag') + 1], /^agentdrop-[a-f0-9]{16}$/)
   assert.equal(f.checked.length, 4)
   assert.equal(json(f.claude).mcpServers.agentdrop.url, base + '/mcp')
   assert.equal(readFileSync(f.codex, 'utf8'), cfg)

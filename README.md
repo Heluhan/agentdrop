@@ -16,7 +16,19 @@ On your Mac, paste this into your local coding agent.
 Install and run skills/agentdrop-setup from https://github.com/Heluhan/agentdrop for this client and my iPhone. Reuse my inbox if I have one. Show me the Cloudflare account before deploying. Keep keys out of chat. Help me verify one phone share.
 ```
 
-You authorize Cloudflare, import the Apple shortcut and share a test link. The agent handles deployment, separate keys and read-only MCP configuration. [How setup works and what it changes](docs/setup.md#guided-setup-with-your-agent).
+You authorize Cloudflare, tap Add Shortcut once and share a test link. The agent prepares the shortcut with no actions to assemble or credentials to paste. The agent handles deployment, separate keys and read-only MCP configuration. [How setup works and what it changes](docs/setup.md#guided-setup-with-your-agent).
+
+## Already installed?
+
+Ask the current skill **“Update AgentDrop.”** If you set it up manually or have an older skill, paste this into your agent.
+
+```text
+Install or upgrade agentdrop-setup from the latest main at https://github.com/Heluhan/agentdrop and update my existing AgentDrop inbox. Keep my data, keys and shortcut. Verify the connection afterward.
+```
+
+A GitHub push leaves your self-hosted deployment alone. The skill checks what changed and updates the existing Worker and installed official skill as needed. On the first manual upgrade it may need the original Worker address and the location of your keys file. Never paste keys into chat.
+
+**Keep your working v4 shortcut.** Routine Worker and skill updates take no phone steps. The Share Sheet works on its own. The Control Center button is optional for clipboard capture. [Update details and manual commands](docs/setup.md#update-an-existing-inbox)
 
 ## Try it locally
 
